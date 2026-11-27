@@ -35,7 +35,6 @@ from typing import Any
 import numpy as np
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
@@ -44,6 +43,12 @@ from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import sky_scene  # noqa: E402
+from pipeline import (  # noqa: E402
+    parse_elevations,
+    repo_path,
+    script_argv,
+    write_json_atomic,
+)
 
 SCHEMA_VERSION = 1
 
@@ -80,11 +85,6 @@ SWEEP_PATHS: frozenset[str] = frozenset(
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
-
-
-def script_argv() -> list[str]:
-    """Arguments after the `--` separator Blender uses."""
-    return sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -124,17 +124,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="write APPROVED into an existing run directory",
     )
     return parser.parse_args(argv)
-
-
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    return path if path.is_absolute() else REPO_ROOT / path
-
-
-def parse_elevations(text: str) -> list[float]:
-    """Parse `-6,0,2` into `[-6.0, 0.0, 2.0]`."""
-    return [float(part) for part in text.split(",") if part.strip()]
 
 
 def parse_scalar(text: str) -> float | int | bool | str:
@@ -437,13 +426,6 @@ def build_sheet(
 # --------------------------------------------------------------------------- #
 # Manifest
 # --------------------------------------------------------------------------- #
-
-
-def write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
-    """Write pretty JSON via a temporary file so a failed run leaves no half file."""
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
 
 
 def blender_metadata() -> dict[str, Any]:

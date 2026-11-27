@@ -16,15 +16,20 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DECODER = REPO_ROOT / "scripts" / "decode_heic_items.swift"
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import wallpapper  # noqa: E402
+from pipeline import load_json, repo_path  # noqa: E402
+
+DECODER = SCRIPT_DIR / "decode_heic_items.swift"
 
 # A smooth 8-bit gradient without dither changes value once every ~20 rows, so
 # only ~5% of adjacent rows differ. Dither breaks those hard edges into noisy
@@ -54,14 +59,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="how many vertical sample columns per frame (default 3)",
     )
     return parser.parse_args(argv)
-
-
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    if path.is_absolute():
-        return path
-    return REPO_ROOT / path
 
 
 def decode_items(heic: Path, directory: Path) -> int:
@@ -127,23 +124,14 @@ def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
     run_dir = repo_path(args.run)
     heic = repo_path(args.heic)
-    grade = json.loads((run_dir / "grade.json").read_text(encoding="utf-8"))
+    grade = load_json(run_dir / "grade.json")
     width = grade["output"]["width"]
     height = grade["output"]["height"]
 
-    metadata = subprocess.run(
-        ["wallpapper", "-e", str(heic)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    index_by_altitude: dict[float, int] = {}
-    for line in f"{metadata.stdout}\n{metadata.stderr}".splitlines():
-        if "image index:" in line and "altitude:" in line:
-            parts = line.replace(",", " ").split()
-            index = int(parts[parts.index("index:") + 1])
-            altitude = float(parts[parts.index("altitude:") + 1])
-            index_by_altitude[round(altitude, 2)] = index
+    nodes = wallpapper.read_metadata(heic)["solar"]
+    if not nodes:
+        raise SystemExit(f"no solar metadata embedded in {heic}")
+    index_by_altitude = {round(node["altitude"], 2): node["index"] for node in nodes}
 
     with tempfile.TemporaryDirectory() as scratch:
         count = decode_items(heic, Path(scratch))

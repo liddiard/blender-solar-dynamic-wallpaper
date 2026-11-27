@@ -24,7 +24,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import wallpapper  # noqa: E402
+from pipeline import load_json, repo_path, select_frames  # noqa: E402
 
 # A lossy 10-bit HEVC round trip should sit far below this; anything higher means
 # a frame is being compared against the wrong item or the grade was lost.
@@ -58,36 +63,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="skip decoding the HEIC back for comparison",
     )
     return parser.parse_args(argv)
-
-
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    return path if path.is_absolute() else REPO_ROOT / path
-
-
-def load_grade(run_dir: Path) -> dict[str, Any]:
-    """Read the grade manifest written by grade_sky.py."""
-    path = run_dir / "grade.json"
-    if not path.exists():
-        raise SystemExit(f"no grade.json in {run_dir}; run grade_sky.py first")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def select_frames(
-    frames: Sequence[dict[str, Any]], elevations: str | None
-) -> list[dict[str, Any]]:
-    """Restrict the frame set to the requested solar elevations."""
-    if not elevations:
-        return sorted(frames, key=lambda frame: frame["elevation_deg"])
-    wanted = [float(part) for part in elevations.split(",") if part.strip()]
-    by_elevation = {frame["elevation_deg"]: frame for frame in frames}
-    missing = [value for value in wanted if value not in by_elevation]
-    if missing:
-        raise SystemExit(f"no graded frame at elevation(s): {sorted(missing)}")
-    return sorted(
-        (by_elevation[value] for value in wanted), key=lambda f: f["elevation_deg"]
-    )
 
 
 def solar_azimuths(step: int = SOLAR_AZIMUTH_STEP_DEG) -> list[float]:
@@ -139,23 +114,6 @@ def write_wallpapper_manifest(png_dir: Path, frames: Sequence[dict[str, Any]]) -
     return path
 
 
-def run_wallpapper(manifest: Path, output: Path) -> None:
-    """Invoke wallpapper with the manifest's directory as the working directory."""
-    result = subprocess.run(
-        ["wallpapper", "-i", manifest.name, "-o", str(output)],
-        cwd=manifest.parent,
-        # Inspected below so the failure carries wallpapper's own diagnostics.
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise SystemExit(
-            f"wallpapper failed ({result.returncode}):\n{result.stdout}{result.stderr}"
-        )
-    print(result.stdout.strip())
-
-
 def sips_info(path: Path) -> dict[str, str]:
     """Read the ImageIO properties macOS itself will use."""
     result = subprocess.run(
@@ -205,7 +163,7 @@ def decode_items(heic: Path, directory: Path) -> list[Path]:
     numeric comparison rather than reporting numbers from a decoder that ignores
     the colour profile.
     """
-    helper = REPO_ROOT / "scripts" / "decode_heic_items.swift"
+    helper = SCRIPT_DIR / "decode_heic_items.swift"
     if not helper.exists() or not shutil.which("swift"):
         return []
     result = subprocess.run(
@@ -217,42 +175,6 @@ def decode_items(heic: Path, directory: Path) -> list[Path]:
     if result.returncode != 0:
         raise SystemExit(f"ImageIO decode failed:\n{result.stdout}{result.stderr}")
     return sorted(directory.glob("item-*.png"))
-
-
-def read_solar_metadata(heic: Path) -> dict[str, Any]:
-    """Parse the solar block wallpapper embeds, which is what macOS reads."""
-    result = subprocess.run(
-        ["wallpapper", "-e", str(heic)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    text = f"{result.stdout}\n{result.stderr}"
-    solar: list[dict[str, float]] = []
-    appearance: dict[str, int] = {}
-    in_solar = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("["):
-            in_solar = stripped == "[SOLAR]"
-            continue
-        solar_match = re.search(
-            r"image index:\s*(\d+),\s*azimuth:\s*(-?[\d.]+),\s*altitude:\s*(-?[\d.]+)",
-            stripped,
-        )
-        if solar_match and in_solar:
-            solar.append(
-                {
-                    "index": int(solar_match.group(1)),
-                    "azimuth": float(solar_match.group(2)),
-                    "altitude": float(solar_match.group(3)),
-                }
-            )
-            continue
-        appearance_match = re.search(r"image index:\s*(\d+),\s*(dark|light)", stripped)
-        if appearance_match:
-            appearance[appearance_match.group(2)] = int(appearance_match.group(1))
-    return {"solar": solar, "appearance": appearance}
 
 
 def compare_png(left: Path, right: Path) -> dict[str, float]:
@@ -292,7 +214,7 @@ def main(argv: Sequence[str]) -> int:
     """Build the wallpaper and verify the result."""
     args = parse_args(argv)
     run_dir = repo_path(args.run)
-    grade = load_grade(run_dir)
+    grade = load_json(run_dir / "grade.json")
     if args.png_dir:
         png_dir = repo_path(args.png_dir)
     else:
@@ -310,7 +232,10 @@ def main(argv: Sequence[str]) -> int:
     if not png_dir.is_dir():
         raise SystemExit(f"no PNG directory at {png_dir}")
 
-    frames = select_frames(grade["frames"], args.elevations)
+    try:
+        frames = select_frames(grade["frames"], args.elevations)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     manifest = write_wallpapper_manifest(png_dir, frames)
 
     output = repo_path(args.output) if args.output else run_dir / f"{run_dir.name}.heic"
@@ -318,7 +243,7 @@ def main(argv: Sequence[str]) -> int:
     output.unlink(missing_ok=True)
 
     print(f"packaging {len(frames)} frames -> {output}")
-    run_wallpapper(manifest, output)
+    print(wallpapper.encode(manifest, output).strip())
 
     size_mb = output.stat().st_size / 1e6
     info = sips_info(output)
@@ -351,7 +276,7 @@ def main(argv: Sequence[str]) -> int:
             f"{len(summary['items'])} items embedded for {len(frames)} frames"
         )
 
-    metadata = read_solar_metadata(output)
+    metadata = wallpapper.read_metadata(output)
     nodes = metadata["solar"]
     altitudes = sorted({round(entry["altitude"], 2) for entry in nodes})
     azimuths = sorted({entry["azimuth"] for entry in nodes})

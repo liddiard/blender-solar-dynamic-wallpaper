@@ -119,6 +119,15 @@ out/<tag>/
   working wallpapers this format is modelled on omit them too.
 - **`heif-convert` cannot verify colour.** libheif ignores the embedded ICC profile; verification decodes through ImageIO instead (`scripts/decode_heic_items.swift`), which is also what macOS uses.
 
+## Development
+
+Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through uv:
+
+```bash
+uv run ruff format scripts
+uv run ruff check scripts
+```
+
 ## File structure
 
 ```
@@ -134,6 +143,8 @@ scripts/
   check_banding.py   per-frame banding statistics from a finished HEIC
   png_io.py          shared 16-bit PNG read/write
   png_util.py        PNG header parsing shared by the above
+  pipeline.py        shared CLI, path and JSON helpers
+  wallpapper.py      wallpapper CLI wrapper and HEIC metadata parser
   contact_sheet.sh   labelled contact sheets with P3 tagging
   decode_heic_items.swift  ImageIO item decoder for verification
 pyproject.toml     Python dependencies (numpy) and dev tooling (ruff)

@@ -15,7 +15,6 @@ apart without the manifest changing too.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -24,23 +23,24 @@ from typing import Any
 import numpy as np
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import bpy  # noqa: E402
 
 import sky_scene  # noqa: E402
+from pipeline import (  # noqa: E402
+    load_json,
+    repo_path,
+    script_argv,
+    select_frames,
+    write_json_atomic,
+)
 from png_util import png_header  # noqa: E402
 
 SCHEMA_VERSION = 1
 PNG_BIT_DEPTH = 16
 LUMA_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
-
-
-def script_argv() -> list[str]:
-    """Arguments after the `--` separator Blender uses."""
-    return sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -56,12 +56,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
-
-
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    return path if path.is_absolute() else REPO_ROOT / path
 
 
 def configure_output(scene: bpy.types.Scene, config: Mapping[str, Any]) -> None:
@@ -126,21 +120,14 @@ def main() -> int:
     """Grade every requested frame and write grade.json."""
     args = parse_args(script_argv())
     run_dir = repo_path(args.run)
-    manifest_path = run_dir / "manifest.json"
-    if not manifest_path.exists():
-        raise RuntimeError(f"no manifest at {manifest_path}")
-
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = load_json(run_dir / "manifest.json")
     config = manifest["config"]
     preview = config["preview"]
 
-    frames = manifest["frames"]
-    if args.elevations:
-        wanted = [float(part) for part in args.elevations.split(",") if part.strip()]
-        frames = [frame for frame in frames if frame["elevation_deg"] in wanted]
-        missing = set(wanted) - {frame["elevation_deg"] for frame in frames}
-        if missing:
-            raise RuntimeError(f"no such elevations in this run: {sorted(missing)}")
+    try:
+        frames = select_frames(manifest["frames"], args.elevations)
+    except ValueError as error:
+        raise RuntimeError(str(error)) from error
 
     png_dir = run_dir / "png"
     if png_dir.exists() and any(png_dir.glob("*.png")) and not args.force:
@@ -212,9 +199,7 @@ def main() -> int:
         "frames": graded,
     }
     destination = run_dir / "grade.json"
-    temporary = destination.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(destination)
+    write_json_atomic(destination, payload)
 
     total_mb = sum(entry["bytes"] for entry in graded) / 1e6
     print(f"\nwrote {len(graded)} PNGs, {total_mb:.1f} MB")

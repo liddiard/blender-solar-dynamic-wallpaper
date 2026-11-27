@@ -30,9 +30,11 @@ from typing import Any
 
 import numpy as np
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
+from pipeline import relative_path, repo_path, write_json_atomic  # noqa: E402
 from png_io import (  # noqa: E402
     CODE_16BIT_MAX,
     CODE_STEP_8BIT,
@@ -68,20 +70,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--out-dir", help="output directory (default: png-dithered)")
     return parser.parse_args(argv)
-
-
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    return path if path.is_absolute() else REPO_ROOT / path
-
-
-def relative_path(path: Path, base: Path) -> str:
-    """Return `path` relative to `base` when possible."""
-    try:
-        return str(path.relative_to(base))
-    except ValueError:
-        return str(path)
 
 
 def tpdf_noise(
@@ -202,9 +190,7 @@ def main(argv: Sequence[str]) -> int:
         "grain": grain,
         "frames": records,
     }
-    temporary = run_dir / "dither.json.tmp"
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(run_dir / "dither.json")
+    write_json_atomic(run_dir / "dither.json", payload)
 
     print(f"\nwrote {len(records)} dithered PNGs to {output_dir}")
     return 0

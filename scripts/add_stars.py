@@ -17,7 +17,6 @@ and per-frame fade in `<run>/stars.json`.
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import sys
 from collections.abc import Sequence
@@ -26,11 +25,19 @@ from typing import Any
 
 import numpy as np
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 import png_io  # noqa: E402
 import stars  # noqa: E402
+from pipeline import (  # noqa: E402
+    load_json,
+    relative_path,
+    repo_path,
+    select_frames,
+    write_json_atomic,
+)
 from png_util import png_header  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -59,44 +66,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def repo_path(value: str | Path) -> Path:
-    """Resolve a path relative to the repository root."""
-    path = Path(value)
-    return path if path.is_absolute() else REPO_ROOT / path
-
-
-def relative_path(path: Path, base: Path) -> str:
-    """Return `path` relative to `base` when possible."""
-    try:
-        return str(path.relative_to(base))
-    except ValueError:
-        return str(path)
-
-
-def load_json(path: Path) -> dict[str, Any]:
-    """Read a JSON object from disk."""
-    if not path.exists():
-        raise SystemExit(f"no {path.name} at {path}")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def select_frames(
-    frames: Sequence[dict[str, Any]], elevations: str | None
-) -> list[dict[str, Any]]:
-    """Restrict the frame set to the requested solar elevations."""
-    if not elevations:
-        return sorted(frames, key=lambda frame: frame["elevation_deg"])
-    wanted = [float(part) for part in elevations.split(",") if part.strip()]
-    by_elevation = {frame["elevation_deg"]: frame for frame in frames}
-    missing = [value for value in wanted if value not in by_elevation]
-    if missing:
-        raise SystemExit(f"no graded frame at elevation(s): {sorted(missing)}")
-    return sorted(
-        (by_elevation[value] for value in wanted),
-        key=lambda frame: frame["elevation_deg"],
-    )
-
-
 def verify_png(path: Path, width: int, height: int) -> dict[str, Any]:
     """Confirm a frame is the expected 16-bit Display P3 RGB PNG."""
     header = png_header(path)
@@ -113,13 +82,6 @@ def verify_png(path: Path, width: int, height: int) -> dict[str, Any]:
     if not header["has_iccp"]:
         raise RuntimeError(f"{path} carries no ICC profile")
     return header
-
-
-def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
-    """Write pretty JSON via a temporary file so a failure leaves no half file."""
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
 
 
 def self_check(settings: dict[str, Any]) -> None:
@@ -156,7 +118,10 @@ def main(argv: Sequence[str]) -> int:
     stars.validate_settings(settings)
     self_check(settings)
 
-    frames = select_frames(grade["frames"], args.elevations)
+    try:
+        frames = select_frames(grade["frames"], args.elevations)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     width = int(grade["output"]["width"])
     height = int(grade["output"]["height"])
 
