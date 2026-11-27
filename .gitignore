@@ -1,0 +1,10 @@
+# Build artifacts
+out/
+
+# Blender / macOS noise
+*.blend1
+__pycache__/
+.DS_Store
+
+# Obsidian config
+.obsidian/

@@ -1,0 +1,147 @@
+# Solar Dynamic Wallpaper
+
+Generates a macOS **solar dynamic wallpaper** — a sky that follows the real sun —
+rendered from Blender's Multiple Scattering sky model rather than a handful of
+hand-painted gradients. Twelve frames spanning −18° to +60° solar elevation are
+rendered once and packaged into a single `.heic`; macOS picks the frame matching
+your current sun position.
+
+The result is a fixed-heading, sky-only gradient: no ground, no sun disc, and a
+warm horizon band that grows and shrinks as the sun moves. Composition is
+art-directed (constant sun azimuth, not a real ephemeris), so morning and evening
+share the same sequence.
+
+## Pipeline
+
+Four stages, each runnable on its own:
+
+| stage | tool | output |
+| --- | --- | --- |
+| 1. render | Blender 5.3 / Cycles | 32-bit float OpenEXR masters, scene-linear |
+| 2. grade | Blender OCIO (AgX → Display P3) | 16-bit RGB PNGs with ICC profile |
+| 3. dither | numpy | dithered PNGs (display space) |
+| 4. package | `wallpapper` | `.heic` with solar metadata |
+
+Masters stay scene-linear so the look can be regraded without re-rendering.
+A single sky frame renders in well under a second, so the whole batch is ~5 s.
+
+## Requirements
+
+- macOS (ColorSync, ImageIO, `wallpapper`)
+- Blender 5.3+
+- `brew install wallpapper libheif imagemagick`
+- `uv` (supplies numpy for the dither step)
+- Swift toolchain for the ImageIO-based HEIC verification
+
+## Usage
+
+```bash
+# 1. Render masters + review sheets
+blender -b --factory-startup --python-exit-code 1 -P scripts/render_sky.py -- --tag run-01
+
+# 2. Grade to 16-bit Display P3 PNGs
+blender -b --factory-startup --python-exit-code 1 -P scripts/grade_sky.py -- --run out/run-01
+
+# 3. Dither (settings come from config/sky.json)
+uv run --with numpy python3 scripts/dither_pngs.py --run out/run-01
+
+# 4. Package
+python3 scripts/build_wallpaper.py --run out/run-01 --output out/run-01/wallpaper.heic
+
+# Optional: verify the finished HEIC does not band
+python3 scripts/check_banding.py --run out/run-01 --heic out/run-01/wallpaper.heic
+```
+
+Then: **System Settings → Wallpaper → Add Photo** and pick the `.heic`.
+
+Useful flags: `--elevations=+20,0,-18` on steps 1, 2 and 4 to work with a subset;
+`--sweep sky.aerosol_density=0.4,0.7,1.0 --sweep-elevation=0` to render a
+parameter grid as previews; `--approve --tag <tag>` to record sign-off in a run.
+
+## Configuration
+
+`config/sky.json` is the single source of truth — everything downstream sizes
+itself from it. The parameters committed here are the approved look; later
+experiments should go in a copy or be tuned in place with a new `--tag`, since
+each run records the exact config it was rendered with in its `manifest.json`
+(along with a hash of it, so a run can always be traced back to its inputs).
+
+| key | meaning |
+| --- | --- |
+| `wallpaper.width/height` | exact-fit target, e.g. 2560×1664 (13" Air), 3024×1964 (14" Pro), 3456×2234 (16" Pro) |
+| `sky.*` | aerosol / air / ozone density, observer altitude, sun azimuth |
+| `camera.*` | fixed heading, vertical FOV, and the elevation of the bottom frame edge |
+| `elevations_deg` | the frames to render and their solar altitudes |
+| `preview.exposure_anchors` | the day→night exposure curve; also what the grade uses |
+| `delivery.dither` | dither amplitude (in 8-bit code steps), grain size, seed |
+
+`camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky texture
+paints a ground hemisphere below the horizon and there is no masking layer.
+
+## Review loop
+
+Step 1 also writes a manifest, per-frame previews, and two labelled contact
+sheets (one with the exposure curve applied, one at a fixed exposure to show the
+honest day-to-night progression). `manifest.json` records every parameter,
+per-frame luminance statistics, and the self-check results — sun azimuth is
+verified by rendering the disc and locating it, and a luminance-jump test proves
+the ground never enters frame.
+
+## Output layout
+
+```
+out/<tag>/
+  exr/                     masters, 32-bit float, Blender-native Linear Rec.709
+  preview/{anchors,fixed}/ 512 px review PNGs, AgX / Display P3
+  png/                     graded 16-bit Display P3
+  png-dithered/            same, plus dither
+  contact-sheet-*.png      labelled grids
+  manifest.json            config, checks, per-frame stats
+  grade.json               exposure per frame, PNG facts
+  dither.json              amplitude, grain, seed
+  *.heic                   the wallpaper
+```
+
+`out/` is gitignored and fully regenerable from `config/` plus the scripts.
+
+## Technical notes
+
+- **Sun and camera convention.** `sun_rotation = R` places the sun at compass
+  azimuth `R`, measured from +Y towards +X; a camera facing heading `H` is
+  `rotation_euler = (90°, 0, −H)`. Both are asserted at render time rather than
+  assumed.
+- **Masters are Linear Rec.709.** Blender ignores per-output linear colours for
+  EXR, so the working space is recorded in the manifest. Float preserves
+  out-of-gamut values as negative components, so nothing is lost by grading
+  later.
+- **Exposure is not baked in.** Anchors live under `preview.` and are applied at
+  grade time. They were tuned by eye: AgX desaturates as exposure rises, so
+  brighter sky means less saturated sky, and brightness was preferred.
+- **Dither happens in display space**, after AgX, because that is where the HEIC
+  quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather
+  than colour noise; noise is expensive for the encoder, which is why the
+  dithered wallpaper is ~38 MB versus ~5 MB without.
+- **`wallpapper` index quirk.** It moves the primary image to item index 0 but
+  writes the `light`/`dark` appearance indices in manifest order. Listing frames
+  brightest-first keeps all three index spaces aligned.
+- **`heif-convert` cannot verify colour.** libheif ignores the embedded ICC
+  profile; verification decodes through ImageIO instead
+  (`scripts/decode_heic_items.swift`), which is also what macOS uses.
+
+## File structure
+
+```
+config/            sky.json (the only config)
+docs/              design notes and the wider pipeline plan
+scripts/
+  sky_scene.py       scene + camera math, config validation (Blender)
+  render_sky.py      batch renderer, contact sheets, manifest, sweeps
+  grade_sky.py       AgX / Display P3 grade to 16-bit PNG (Blender)
+  dither_pngs.py     display-space TPDF dither
+  build_wallpaper.py wallpapper packaging + HEIC verification
+  check_banding.py   per-frame banding statistics from a finished HEIC
+  png_util.py        PNG header parsing shared by the above
+  contact_sheet.sh   labelled contact sheets with P3 tagging
+  decode_heic_items.swift  ImageIO item decoder for verification
+out/               generated artefacts (gitignored)
+```
