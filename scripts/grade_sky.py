@@ -29,6 +29,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import bpy  # noqa: E402
 
 import sky_scene  # noqa: E402
+from color import LUMA_WEIGHTS  # noqa: E402
 from pipeline import (  # noqa: E402
     load_json,
     repo_path,
@@ -40,7 +41,6 @@ from png_util import png_header  # noqa: E402
 
 SCHEMA_VERSION = 1
 PNG_BIT_DEPTH = 16
-LUMA_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:

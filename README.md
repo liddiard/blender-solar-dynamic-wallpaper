@@ -144,6 +144,7 @@ scripts/
   png_io.py          shared 16-bit PNG read/write
   png_util.py        PNG header parsing shared by the above
   pipeline.py        shared CLI, path and JSON helpers
+  color.py           shared colourimetry constants (Rec.709 luma weights)
   wallpapper.py      wallpapper CLI wrapper and HEIC metadata parser
   contact_sheet.sh   labelled contact sheets with P3 tagging
   decode_heic_items.swift  ImageIO item decoder for verification

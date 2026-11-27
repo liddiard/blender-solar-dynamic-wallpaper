@@ -21,6 +21,8 @@ from typing import Any
 
 import bpy
 
+import stars
+
 REQUIRED_KEYS: tuple[str, ...] = (
     "run",
     "render",
@@ -119,8 +121,6 @@ def validate_config(config: Mapping[str, Any]) -> None:
         raise ValueError("preview.exposure_anchors must be sorted by elevation")
 
     if "stars" in config:
-        import stars
-
         stars.validate_settings(stars.resolve_settings(config))
 
 

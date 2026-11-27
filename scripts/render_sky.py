@@ -43,6 +43,7 @@ from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import sky_scene  # noqa: E402
+from color import LUMA_WEIGHTS  # noqa: E402
 from pipeline import (  # noqa: E402
     parse_elevations,
     repo_path,
@@ -51,10 +52,6 @@ from pipeline import (  # noqa: E402
 )
 
 SCHEMA_VERSION = 1
-
-# Rec.709 luma weights; the masters are scene-linear so this is a plain
-# luminance measure rather than a perceptual one.
-LUMA_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 # A ground hemisphere entering frame produces a near-total luminance drop
 # between adjacent rows (~1.0). Sky gradients stay far below this.

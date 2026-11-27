@@ -27,4 +27,4 @@ line-length = 88
 extend-select = ["E402"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pipeline", "png_io", "png_util", "sky_scene", "stars", "wallpapper"]
+known-first-party = ["color", "pipeline", "png_io", "png_util", "sky_scene", "stars", "wallpapper"]
