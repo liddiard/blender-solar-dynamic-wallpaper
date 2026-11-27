@@ -32,19 +32,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import bpy
 import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+# Blender runs `-P` files without adding their directory to sys.path, so the
+# sibling modules below are not importable until it is.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import bpy  # noqa: E402
-from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
-from mathutils import Vector  # noqa: E402
-
-import sky_scene  # noqa: E402
-from color import LUMA_WEIGHTS  # noqa: E402
-from pipeline import (  # noqa: E402
+import sky_scene
+from color import LUMA_WEIGHTS
+from pipeline import (
+    SCRIPTS_DIR,
     parse_elevations,
     repo_path,
     script_argv,
@@ -405,7 +405,7 @@ def build_sheet(
     subprocess.run(
         [
             "bash",
-            str(SCRIPT_DIR / "contact_sheet.sh"),
+            str(SCRIPTS_DIR / "contact_sheet.sh"),
             "--out",
             str(out_path),
             "--title",

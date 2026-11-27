@@ -22,14 +22,10 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+import wallpapper
+from pipeline import SCRIPTS_DIR, load_json, repo_path
 
-import wallpapper  # noqa: E402
-from pipeline import load_json, repo_path  # noqa: E402
-
-DECODER = SCRIPT_DIR / "decode_heic_items.swift"
+DECODER = SCRIPTS_DIR / "decode_heic_items.swift"
 
 # A smooth 8-bit gradient without dither changes value once every ~20 rows, so
 # only ~5% of adjacent rows differ. Dither breaks those hard edges into noisy

@@ -22,8 +22,9 @@ target-version = "py313"
 line-length = 88
 
 [tool.ruff.lint]
-# E402 is enabled so the `# noqa: E402` markers on the imports that follow the
-# `sys.path` bootstrap are checked rather than silently ignored.
+# E402 is enabled so a stray late import is caught. The two Blender stages
+# legitimately import their sibling modules directly after adding their own
+# directory to sys.path, which E402 allows; anything later would be flagged.
 extend-select = ["E402"]
 
 [tool.ruff.lint.isort]

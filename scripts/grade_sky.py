@@ -20,24 +20,23 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import bpy
 import numpy as np
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+# Blender runs `-P` files without adding their directory to sys.path, so the
+# sibling modules below are not importable until it is.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import bpy  # noqa: E402
-
-import sky_scene  # noqa: E402
-from color import LUMA_WEIGHTS  # noqa: E402
-from pipeline import (  # noqa: E402
+import sky_scene
+from color import LUMA_WEIGHTS
+from pipeline import (
     load_json,
     repo_path,
     script_argv,
     select_frames,
     write_json_atomic,
 )
-from png_util import png_header  # noqa: E402
+from png_util import png_header
 
 SCHEMA_VERSION = 1
 PNG_BIT_DEPTH = 16

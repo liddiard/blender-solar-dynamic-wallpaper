@@ -25,20 +25,16 @@ from typing import Any
 
 import numpy as np
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-import png_io  # noqa: E402
-import stars  # noqa: E402
-from pipeline import (  # noqa: E402
+import png_io
+import stars
+from pipeline import (
     load_json,
     relative_path,
     repo_path,
     select_frames,
     write_json_atomic,
 )
-from png_util import png_header  # noqa: E402
+from png_util import png_header
 
 SCHEMA_VERSION = 1
 

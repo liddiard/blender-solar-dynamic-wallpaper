@@ -24,12 +24,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+import wallpapper
+from pipeline import SCRIPTS_DIR, load_json, repo_path, select_frames
 
-import wallpapper  # noqa: E402
-from pipeline import load_json, repo_path, select_frames  # noqa: E402
+DECODER = SCRIPTS_DIR / "decode_heic_items.swift"
 
 # A lossy 10-bit HEVC round trip should sit far below this; anything higher means
 # a frame is being compared against the wrong item or the grade was lost.
@@ -163,11 +161,10 @@ def decode_items(heic: Path, directory: Path) -> list[Path]:
     numeric comparison rather than reporting numbers from a decoder that ignores
     the colour profile.
     """
-    helper = SCRIPT_DIR / "decode_heic_items.swift"
-    if not helper.exists() or not shutil.which("swift"):
+    if not DECODER.exists() or not shutil.which("swift"):
         return []
     result = subprocess.run(
-        ["swift", str(helper), str(heic), str(directory)],
+        ["swift", str(DECODER), str(heic), str(directory)],
         check=False,
         capture_output=True,
         text=True,

@@ -30,18 +30,14 @@ from typing import Any
 
 import numpy as np
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from pipeline import relative_path, repo_path, write_json_atomic  # noqa: E402
-from png_io import (  # noqa: E402
+from pipeline import relative_path, repo_path, write_json_atomic
+from png_io import (
     CODE_16BIT_MAX,
     CODE_STEP_8BIT,
     read_rgb16,
     write_rgb16,
 )
-from png_util import png_header  # noqa: E402
+from png_util import png_header
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:

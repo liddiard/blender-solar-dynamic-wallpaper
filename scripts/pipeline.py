@@ -2,8 +2,12 @@
 
 Every stage runs as a plain script (`uv run python scripts/<stage>.py`, or
 `blender -b -P scripts/<stage>.py` for the Blender stages) rather than as an
-installed package, so each one adds this directory to `sys.path` before
-importing these helpers.
+installed package. `python scripts/<stage>.py` already puts this directory on
+`sys.path`; Blender does not, so the two Blender stages insert it themselves
+before importing the helpers below.
+
+`SCRIPTS_DIR` is this directory and `REPO_ROOT` its parent, so stages that
+need to resolve repository files do not have to recompute `__file__`.
 """
 
 from __future__ import annotations
@@ -14,7 +18,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPTS_DIR.parent
 
 
 def script_argv() -> list[str]:
