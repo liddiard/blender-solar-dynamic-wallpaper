@@ -48,8 +48,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--output", help="output .heic path")
     parser.add_argument(
         "--png-dir",
-        help="directory of PNGs to package (default: <run>/png, or <run>/png-dithered "
-        "when that exists)",
+        help="directory of PNGs to package (default: <run>/png-dithered, "
+        "<run>/png-stars, or <run>/png, whichever exists first)",
     )
     parser.add_argument(
         "--no-verify",
@@ -282,10 +282,17 @@ def main(argv: Sequence[str]) -> int:
     if args.png_dir:
         png_dir = repo_path(args.png_dir)
     else:
-        # Prefer the dithered set when it exists: that is the handoff artist's
-        # intent once dithering has been introduced.
-        dithered = run_dir / "png-dithered"
-        png_dir = dithered if dithered.exists() else run_dir / "png"
+        # Prefer the most processed set that exists: dithered, then starred,
+        # then the raw grade.
+        candidates = (
+            run_dir / "png-dithered",
+            run_dir / "png-stars",
+            run_dir / "png",
+        )
+        png_dir = next(
+            (candidate for candidate in candidates if candidate.is_dir()),
+            run_dir / "png",
+        )
     if not png_dir.is_dir():
         raise SystemExit(f"no PNG directory at {png_dir}")
 

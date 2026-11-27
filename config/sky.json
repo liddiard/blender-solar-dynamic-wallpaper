@@ -21,6 +21,30 @@
       "seed": 0
     }
   },
+  "stars": {
+    "enabled": true,
+    "count": 4000,
+    "seed": 0,
+    "fade": {
+      "start_elevation_deg": -4,
+      "full_elevation_deg": -18
+    },
+    "temperature": {
+      "median_k": 6000,
+      "log_sigma": 0.3,
+      "min_k": 2500,
+      "max_k": 20000
+    },
+    "brightness": {
+      "min": 0.01,
+      "power": 3.0
+    },
+    "halo": {
+      "peak": 0.25,
+      "sigma_px": 1.2,
+      "radius_px": 4
+    }
+  },
   "sky": {
     "sun_disc": false,
     "sun_size_deg": 0.545,

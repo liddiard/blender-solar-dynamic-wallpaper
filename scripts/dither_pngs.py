@@ -15,6 +15,7 @@ compositor is most likely to apply after decoding the 10-bit HEIC:
 
     python3 scripts/dither_pngs.py --run out/delivery-2560x1664 --amplitude-lsb8 0.8
 
+Reads `png-stars/` when it exists (the star-composited set), otherwise `png/`.
 Writes to `<run>/png-dithered/` and records the settings in `dither.json`.
 """
 
@@ -22,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Sequence
@@ -32,12 +32,13 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from png_io import (  # noqa: E402
+    CODE_16BIT_MAX,
+    CODE_STEP_8BIT,
+    read_rgb16,
+    write_rgb16,
+)
 from png_util import png_header  # noqa: E402
-
-DISPLAY_P3_PROFILE = "/System/Library/ColorSync/Profiles/Display P3.icc"
-CODE_16BIT_MAX = 65535
-# One 8-bit code step expressed in 16-bit units.
-CODE_STEP_8BIT = CODE_16BIT_MAX / 255.0
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -59,6 +60,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="noise cell size in pixels (default: from config, else 1); larger "
         "cells cost the encoder far fewer bits for the same amplitude",
     )
+    parser.add_argument(
+        "--source-dir",
+        help="directory of PNGs to dither (default: <run>/png-stars when it "
+        "exists, else <run>/png)",
+    )
     parser.add_argument("--out-dir", help="output directory (default: png-dithered)")
     return parser.parse_args(argv)
 
@@ -69,44 +75,12 @@ def repo_path(value: str | Path) -> Path:
     return path if path.is_absolute() else REPO_ROOT / path
 
 
-def read_rgb16(path: Path, width: int, height: int) -> np.ndarray:
-    """Read a PNG as a `(height, width, 3)` array of 16-bit codes."""
-    result = subprocess.run(
-        ["magick", str(path), "-depth", "16", "-endian", "MSB", "rgb:-"],
-        capture_output=True,
-        check=True,
-    )
-    expected = width * height * 3 * 2
-    if len(result.stdout) != expected:
-        raise RuntimeError(
-            f"{path} yielded {len(result.stdout)} bytes, expected {expected}"
-        )
-    return np.frombuffer(result.stdout, dtype=">u2").astype(np.int32).reshape(
-        height, width, 3
-    )
-
-
-def write_rgb16(path: Path, pixels: np.ndarray) -> None:
-    """Write a `(height, width, 3)` code array as a 16-bit Display P3 PNG."""
-    height, width = pixels.shape[:2]
-    payload = np.clip(pixels, 0, CODE_16BIT_MAX).astype(">u2").tobytes()
-    subprocess.run(
-        [
-            "magick",
-            "-size",
-            f"{width}x{height}",
-            "-depth",
-            "16",
-            "-endian",
-            "MSB",
-            "rgb:-",
-            "-profile",
-            DISPLAY_P3_PROFILE,
-            str(path),
-        ],
-        input=payload,
-        check=True,
-    )
+def relative_path(path: Path, base: Path) -> str:
+    """Return `path` relative to `base` when possible."""
+    try:
+        return str(path.relative_to(base))
+    except ValueError:
+        return str(path)
 
 
 def tpdf_noise(
@@ -163,13 +137,20 @@ def main(argv: Sequence[str]) -> int:
     output_dir = repo_path(args.out_dir) if args.out_dir else run_dir / "png-dithered"
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.source_dir:
+        source_dir = repo_path(args.source_dir)
+    else:
+        stars_dir = run_dir / "png-stars"
+        source_dir = stars_dir if stars_dir.is_dir() else run_dir / "png"
+    if not source_dir.is_dir():
+        raise SystemExit(f"no PNG directory at {source_dir}")
+
     amplitude = amplitude_lsb8 * CODE_STEP_8BIT
     generator = np.random.default_rng(seed)
-    source_dir = run_dir / "png"
 
     records: list[dict[str, Any]] = []
     print(
-        f"dithering {len(grade['frames'])} frames: amplitude "
+        f"dithering {len(grade['frames'])} frames from {source_dir}: amplitude "
         f"{amplitude_lsb8:.2f} LSB8 = +/-{amplitude:.1f} of 65535, seed {seed}"
     )
     print(f"{'elev':>7} {'rms diff':>10} {'clipped':>8} {'bytes':>10}")
@@ -211,8 +192,8 @@ def main(argv: Sequence[str]) -> int:
 
     payload = {
         "run": grade["run"],
-        "source_dir": str(source_dir.relative_to(run_dir)),
-        "output_dir": str(output_dir.relative_to(run_dir)),
+        "source_dir": relative_path(source_dir, run_dir),
+        "output_dir": relative_path(output_dir, run_dir),
         "amplitude_lsb8": amplitude_lsb8,
         "amplitude_16bit": amplitude,
         "seed": seed,

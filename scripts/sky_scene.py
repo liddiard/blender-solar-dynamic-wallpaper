@@ -116,6 +116,11 @@ def validate_config(config: Mapping[str, Any]) -> None:
     if elevations != sorted(elevations):
         raise ValueError("preview.exposure_anchors must be sorted by elevation")
 
+    if "stars" in config:
+        import stars
+
+        stars.validate_settings(stars.resolve_settings(config))
+
 
 def plan_camera(config: Mapping[str, Any]) -> CameraPlan:
     """Turn the `camera` block into concrete lens, pitch and frame extents."""
