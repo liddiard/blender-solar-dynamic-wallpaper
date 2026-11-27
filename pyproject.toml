@@ -1,0 +1,18 @@
+[project]
+name = "solar-dynamic-wallpaper"
+version = "0.1.0"
+description = "Render and package a macOS solar dynamic wallpaper"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.5",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
+
+# `bpy`, `bpy_extras` and `mathutils` are deliberately absent: render_sky.py and
+# grade_sky.py run inside Blender (`blender -b -P ...`) against Blender's own
+# bundled interpreter and numpy, so they are not installable here.

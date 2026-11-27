@@ -3,7 +3,7 @@
 
 Runs after `grade_sky.py` and before `dither_pngs.py`:
 
-    uv run --with numpy python3 scripts/add_stars.py --run out/run-01
+    uv run python scripts/add_stars.py --run out/run-01
 
 The star catalog is generated once from `stars.seed`, so positions are
 identical at every solar altitude. Each frame receives the same layer scaled by

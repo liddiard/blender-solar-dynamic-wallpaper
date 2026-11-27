@@ -13,7 +13,7 @@ compositor is most likely to apply after decoding the 10-bit HEIC:
     0.5  -> +/- half an 8-bit step
     1.0  -> textbook TPDF dither for 8-bit output
 
-    python3 scripts/dither_pngs.py --run out/delivery-2560x1664 --amplitude-lsb8 0.8
+    uv run python scripts/dither_pngs.py --run out/delivery-2560x1664 --amplitude-lsb8 0.8
 
 Reads `png-stars/` when it exists (the star-composited set), otherwise `png/`.
 Writes to `<run>/png-dithered/` and records the settings in `dither.json`.

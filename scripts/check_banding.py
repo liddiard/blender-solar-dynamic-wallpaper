@@ -6,7 +6,7 @@ check samples several columns per frame, finds the longest such run, and reports
 how often adjacent rows differ. A gradient that is dithered enough to survive
 the HEIC encode keeps those runs short.
 
-    python3 scripts/check_banding.py --run out/delivery-2560x1664 \
+    uv run python scripts/check_banding.py --run out/delivery-2560x1664 \
         --heic out/delivery-2560x1664/solar-2560x1664-d08.heic
 
 Exit status is 0 when every frame stays under the plateau threshold.

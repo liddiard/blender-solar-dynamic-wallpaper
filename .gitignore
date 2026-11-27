@@ -1,6 +1,9 @@
 # Build artifacts
 out/
 
+# Python environment
+.venv/
+
 # Blender / macOS noise
 *.blend1
 __pycache__/

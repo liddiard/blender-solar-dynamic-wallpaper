@@ -6,8 +6,8 @@ verifies the finished HEIC: dimensions, colour signalling, item count, the
 embedded solar metadata, and how far the decoded items drift from the source
 PNGs.
 
-    python3 scripts/build_wallpaper.py --run out/delivery-2560x1664
-    python3 scripts/build_wallpaper.py --run out/delivery-2560x1664 \
+    uv run python scripts/build_wallpaper.py --run out/delivery-2560x1664
+    uv run python scripts/build_wallpaper.py --run out/delivery-2560x1664 \
         --elevations +20,0,-18 --output out/test-3frame.heic
 """
 

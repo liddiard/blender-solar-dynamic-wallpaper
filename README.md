@@ -26,6 +26,8 @@ Masters stay scene-linear so the look can be regraded without re-rendering. A si
 - Dependencies installed: `brew install uv wallpapper libheif imagemagick`
 - Swift toolchain for the ImageIO-based HEIC verification
 
+Python dependencies are declared in `pyproject.toml` and locked in `uv.lock`. `uv run` syncs them on demand, or run `uv sync` once. Blender-backed scripts (`render_sky.py`, `grade_sky.py`) use Blender's own bundled Python and numpy instead, so they are invoked through `blender`, not `uv`.
+
 ## Usage
 
 I'd recommend replacing `run-01` with a more descriptive name throughout:
@@ -38,16 +40,16 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/render_sky.py -- --
 blender -b --factory-startup --python-exit-code 1 -P scripts/grade_sky.py -- --run out/run-01
 
 # 3. Composite the night star field
-uv run --with numpy python3 scripts/add_stars.py --run out/run-01
+uv run python scripts/add_stars.py --run out/run-01
 
 # 4. Dither (reads png-stars/ when present)
-uv run --with numpy python3 scripts/dither_pngs.py --run out/run-01
+uv run python scripts/dither_pngs.py --run out/run-01
 
 # 5. Package
-python3 scripts/build_wallpaper.py --run out/run-01 --output out/run-01/wallpaper.heic
+uv run python scripts/build_wallpaper.py --run out/run-01 --output out/run-01/wallpaper.heic
 
 # Optional: verify the finished HEIC does not band
-python3 scripts/check_banding.py --run out/run-01 --heic out/run-01/wallpaper.heic
+uv run python scripts/check_banding.py --run out/run-01 --heic out/run-01/wallpaper.heic
 ```
 
 In Finder, right-click the output .heic file and choose "Set Desktop Picture" to apply it.
@@ -65,7 +67,7 @@ Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a sub
 | `camera.*`                 | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
 | `elevations_deg`           | the frames to render and their solar altitudes                                       |
 | `preview.exposure_anchors` | the day→night exposure curve; also what the grade uses                               |
-| `stars.*`                  | night star count/seed, fade elevations, temperature/brightness model, halo            |
+| `stars.*`                  | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`          | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
 Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
@@ -121,7 +123,6 @@ out/<tag>/
 
 ```
 config/            sky.json (the only config)
-docs/              design notes and the wider pipeline plan
 scripts/
   sky_scene.py       scene + camera math, config validation (Blender)
   render_sky.py      batch renderer, contact sheets, manifest, sweeps
@@ -135,5 +136,8 @@ scripts/
   png_util.py        PNG header parsing shared by the above
   contact_sheet.sh   labelled contact sheets with P3 tagging
   decode_heic_items.swift  ImageIO item decoder for verification
+pyproject.toml     Python dependencies (numpy) and dev tooling (ruff)
+uv.lock            locked dependency versions
+.python-version    interpreter for `uv run` (3.13, matching Blender 5.3)
 out/               generated artefacts (gitignored)
 ```
