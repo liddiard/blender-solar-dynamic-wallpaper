@@ -27,6 +27,8 @@ Masters stay scene-linear so the look can be regraded without re-rendering. A si
 
 ## Usage
 
+I'd recommend replacing `run-01` with a more descriptive name throughout:
+
 ```bash
 # 1. Render masters + review sheets
 blender -b --factory-startup --python-exit-code 1 -P scripts/render_sky.py -- --tag run-01
