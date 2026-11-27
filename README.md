@@ -90,7 +90,19 @@ out/<tag>/
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
 - **Exposure is not baked in.** Anchors live under `preview.` and are applied at grade time. They were tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than colour noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
-- **`wallpapper` index quirk.** It moves the primary image to item index 0 but writes the `light`/`dark` appearance indices in manifest order. Listing frames brightest-first keeps all three index spaces aligned.
+- **Solar nodes cover the compass, not just the altitude.** macOS shows the
+  node nearest the real sun's `(altitude, azimuth)`, so a single node per
+  altitude would sit ~200° from the sun for most of the day and the nearest
+  match would collapse onto the brightest frame. Each frame is therefore
+  published at eight compass directions (45° apart). Wallpapper deduplicates
+  repeated file names, so the HEIC still holds one image per altitude and only
+  the metadata grows. The nodes are a deliberate fiction: the render keeps the
+  sun at a fixed 25° for composition, and the metadata claims it is wherever
+  the real sun is, which is what makes macOS track altitude alone.
+- **No appearance variants.** `wallpapper` resolves the `light`/`dark` indices
+  against manifest positions rather than image indices, which only works when
+  every image appears once — not the case now. They are optional, and the
+  working wallpapers this format is modelled on omit them too.
 - **`heif-convert` cannot verify colour.** libheif ignores the embedded ICC profile; verification decodes through ImageIO instead (`scripts/decode_heic_items.swift`), which is also what macOS uses.
 
 ## File structure

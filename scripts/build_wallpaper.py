@@ -29,6 +29,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # a frame is being compared against the wrong item or the grade was lost.
 MAX_ROUNDTRIP_RMSE = 0.02
 
+# How densely to sample compass directions when publishing the solar nodes.
+# See `solar_azimuths()` for why the nodes are sampled at all.
+SOLAR_AZIMUTH_STEP_DEG = 45
+
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """Parse packaging flags."""
@@ -83,31 +87,50 @@ def select_frames(
     return sorted((by_elevation[value] for value in wanted), key=lambda f: f["elevation_deg"])
 
 
+def solar_azimuths(step: int = SOLAR_AZIMUTH_STEP_DEG) -> list[float]:
+    """Return a full ring of compass directions, `step` degrees apart.
+
+    macOS shows the node whose (altitude, azimuth) is nearest the real sun. The
+    render deliberately holds the sun at one azimuth for the whole day, so a
+    single node per altitude sits far from the real sun's azimuth all day and
+    the nearest node degenerates into "the brightest frame". Publishing every
+    frame at a ring of azimuths takes azimuth out of the distance calculation:
+    whichever direction the sun is in, the closest node is the one at the sun's
+    altitude. Wallpapper deduplicates repeated file names, so the ring costs
+    metadata only - the HEIC still holds one image per altitude.
+    """
+    if not 0 < step <= 180 or 360 % step:
+        raise ValueError(f"azimuth step must divide 360, got {step}")
+    return [float(azimuth) for azimuth in range(0, 360, step)]
+
+
 def write_wallpapper_manifest(png_dir: Path, frames: Sequence[dict[str, Any]]) -> Path:
     """Write the solar-mode manifest wallpapper expects.
 
-    Frames are listed brightest-first and the brightest frame is the primary.
-    wallpapper moves the primary image to item index 0, so putting it first keeps
-    the manifest order, the HEIC item order and the `light`/`dark` appearance
-    indices all referring to the same image. Listing them the other way round
-    silently shifts those indices by one.
+    Frames are listed brightest-first and the brightest frame is the primary,
+    so item 0 is the light reference macOS uses when a single static frame is
+    needed.
 
-    The brightest and darkest frames also become the static light/dark variants,
-    which is what macOS shows when the dynamic option is not in use.
+    Each frame is published once per azimuth in `solar_azimuths()`. Repeated
+    file names collapse to a single image, so `si` carries the coverage while
+    the file keeps `len(frames)` images.
+
+    No light/dark variants are published: wallpapper resolves their indices
+    against manifest positions rather than image indices, which only holds when
+    every image appears exactly once.
     """
     ordered = sorted(frames, key=lambda frame: frame["elevation_deg"], reverse=True)
     entries = []
-    for index, frame in enumerate(ordered):
-        entries.append(
-            {
-                "fileName": Path(frame["file"]).name,
-                "altitude": round(float(frame["elevation_deg"]), 3),
-                "azimuth": round(float(frame["sun_azimuth_deg"]), 3),
-                "isPrimary": index == 0,
-                "isForLight": index == 0,
-                "isForDark": index == len(ordered) - 1,
-            }
-        )
+    for frame in ordered:
+        for azimuth in solar_azimuths():
+            entries.append(
+                {
+                    "fileName": Path(frame["file"]).name,
+                    "altitude": round(float(frame["elevation_deg"]), 3),
+                    "azimuth": azimuth,
+                    "isPrimary": not entries,
+                }
+            )
     path = png_dir / "wallpapper.json"
     path.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
     return path
@@ -304,13 +327,36 @@ def main(argv: Sequence[str]) -> int:
         problems.append(f"{len(summary['items'])} items embedded for {len(frames)} frames")
 
     metadata = read_solar_metadata(output)
-    altitudes = sorted(round(entry["altitude"], 2) for entry in metadata["solar"])
-    print(f"solar meta:  {len(metadata['solar'])} nodes, altitudes {altitudes}")
+    nodes = metadata["solar"]
+    altitudes = sorted({round(entry["altitude"], 2) for entry in nodes})
+    azimuths = sorted({entry["azimuth"] for entry in nodes})
+    print(
+        f"solar meta:  {len(nodes)} nodes "
+        f"({len(azimuths)} azimuths x {len(altitudes)} altitudes), "
+        f"altitudes {altitudes}"
+    )
     if metadata["appearance"]:
         print(f"appearance:  {metadata['appearance']}")
     expected_altitudes = sorted(round(frame["elevation_deg"], 2) for frame in frames)
     if altitudes != expected_altitudes:
         problems.append(f"embedded altitudes {altitudes} != {expected_altitudes}")
+    if len(nodes) != len(frames) * len(solar_azimuths()):
+        problems.append(
+            f"{len(nodes)} solar nodes for {len(frames)} frames x "
+            f"{len(solar_azimuths())} azimuths"
+        )
+    indices_per_altitude = {}
+    for entry in nodes:
+        indices_per_altitude.setdefault(round(entry["altitude"], 2), set()).add(
+            entry["index"]
+        )
+    ambiguous = {
+        altitude: indices
+        for altitude, indices in indices_per_altitude.items()
+        if len(indices) > 1
+    }
+    if ambiguous:
+        problems.append(f"altitudes mapped to several items: {ambiguous}")
 
     if not args.no_verify:
         with tempfile.TemporaryDirectory() as scratch:
