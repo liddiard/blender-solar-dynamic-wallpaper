@@ -17,8 +17,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -224,6 +225,7 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as error:  # noqa: BLE001 - Blender only reports exit codes
+    except Exception as error:
+        # Blender only surfaces the exit code, so print the reason first.
         print(f"grade_sky.py failed: {error}", file=sys.stderr)
         raise

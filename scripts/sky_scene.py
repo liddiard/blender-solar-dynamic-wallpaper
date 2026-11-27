@@ -11,11 +11,13 @@ Blender's API demands them.
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import bpy
 
@@ -153,16 +155,14 @@ def wallpaper_size(config: Mapping[str, Any]) -> tuple[int, int]:
     return resolution, resolution
 
 
-def exposure_at(
-    elevation_deg: float, anchors: Sequence[Sequence[float]]
-) -> float:
+def exposure_at(elevation_deg: float, anchors: Sequence[Sequence[float]]) -> float:
     """Interpolate preview exposure, in stops, across solar elevation."""
     points = [(float(x), float(y)) for x, y in anchors]
     if elevation_deg <= points[0][0]:
         return points[0][1]
     if elevation_deg >= points[-1][0]:
         return points[-1][1]
-    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+    for (x0, y0), (x1, y1) in itertools.pairwise(points):
         if x0 <= elevation_deg <= x1:
             fraction = (elevation_deg - x0) / (x1 - x0)
             return y0 + fraction * (y1 - y0)
@@ -201,9 +201,7 @@ def apply_sky(config: Mapping[str, Any], sky: bpy.types.ShaderNodeTexSky) -> Non
     sky.sun_rotation = math.radians(float(settings["sun_azimuth_deg"]))
 
 
-def apply_camera(
-    plan: CameraPlan, camera_object: bpy.types.Object
-) -> None:
+def apply_camera(plan: CameraPlan, camera_object: bpy.types.Object) -> None:
     """Push a resolved camera plan onto a camera object and its data."""
     data = camera_object.data
     data.type = "PERSP"

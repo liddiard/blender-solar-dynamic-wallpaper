@@ -16,3 +16,15 @@ dev = [
 # `bpy`, `bpy_extras` and `mathutils` are deliberately absent: render_sky.py and
 # grade_sky.py run inside Blender (`blender -b -P ...`) against Blender's own
 # bundled interpreter and numpy, so they are not installable here.
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+
+[tool.ruff.lint]
+# E402 is enabled so the `# noqa: E402` markers on the imports that follow the
+# `sys.path` bootstrap are checked rather than silently ignored.
+extend-select = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["png_io", "png_util", "sky_scene", "stars"]

@@ -20,8 +20,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,7 +85,9 @@ def select_frames(
     missing = [value for value in wanted if value not in by_elevation]
     if missing:
         raise SystemExit(f"no graded frame at elevation(s): {sorted(missing)}")
-    return sorted((by_elevation[value] for value in wanted), key=lambda f: f["elevation_deg"])
+    return sorted(
+        (by_elevation[value] for value in wanted), key=lambda f: f["elevation_deg"]
+    )
 
 
 def solar_azimuths(step: int = SOLAR_AZIMUTH_STEP_DEG) -> list[float]:
@@ -141,6 +144,8 @@ def run_wallpapper(manifest: Path, output: Path) -> None:
     result = subprocess.run(
         ["wallpapper", "-i", manifest.name, "-o", str(output)],
         cwd=manifest.parent,
+        # Inspected below so the failure carries wallpapper's own diagnostics.
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -205,6 +210,7 @@ def decode_items(heic: Path, directory: Path) -> list[Path]:
         return []
     result = subprocess.run(
         ["swift", str(helper), str(heic), str(directory)],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -216,7 +222,10 @@ def decode_items(heic: Path, directory: Path) -> list[Path]:
 def read_solar_metadata(heic: Path) -> dict[str, Any]:
     """Parse the solar block wallpapper embeds, which is what macOS reads."""
     result = subprocess.run(
-        ["wallpapper", "-e", str(heic)], capture_output=True, text=True
+        ["wallpapper", "-e", str(heic)],
+        check=False,
+        capture_output=True,
+        text=True,
     )
     text = f"{result.stdout}\n{result.stderr}"
     solar: list[dict[str, float]] = []
@@ -264,12 +273,17 @@ def compare_png(left: Path, right: Path) -> dict[str, float]:
         for key, flag in (("rmse", "RMSE"), ("peak", "PAE")):
             result = subprocess.run(
                 ["magick", "compare", "-metric", flag, *map(str, plain), "null:"],
+                # `compare` exits non-zero when the images differ, which is the
+                # usual case here; the metric is on stderr either way.
+                check=False,
                 capture_output=True,
                 text=True,
             )
             match = re.search(r"\(([\d.eE+-]+)\)", result.stdout + result.stderr)
             if not match:
-                raise SystemExit(f"could not read {flag}: {result.stdout}{result.stderr}")
+                raise SystemExit(
+                    f"could not read {flag}: {result.stdout}{result.stderr}"
+                )
             metrics[key] = float(match.group(1))
     return metrics
 
@@ -329,9 +343,13 @@ def main(argv: Sequence[str]) -> int:
             f"got {info.get('pixelWidth')}x{info.get('pixelHeight')}"
         )
     if info.get("profile") != "Display P3":
-        problems.append(f"colour profile is {info.get('profile')!r}, expected Display P3")
+        problems.append(
+            f"colour profile is {info.get('profile')!r}, expected Display P3"
+        )
     if len(summary["items"]) != len(frames):
-        problems.append(f"{len(summary['items'])} items embedded for {len(frames)} frames")
+        problems.append(
+            f"{len(summary['items'])} items embedded for {len(frames)} frames"
+        )
 
     metadata = read_solar_metadata(output)
     nodes = metadata["solar"]
@@ -377,7 +395,9 @@ def main(argv: Sequence[str]) -> int:
                     round(entry["altitude"], 2): entry["index"]
                     for entry in metadata["solar"]
                 }
-                print("\nround-trip comparison (ImageIO-decoded HEIC item vs graded PNG):")
+                print(
+                    "\nround-trip comparison (ImageIO-decoded HEIC item vs graded PNG):"
+                )
                 for frame in frames:
                     altitude = round(frame["elevation_deg"], 2)
                     index = index_by_altitude.get(altitude)

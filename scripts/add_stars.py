@@ -102,8 +102,7 @@ def verify_png(path: Path, width: int, height: int) -> dict[str, Any]:
     header = png_header(path)
     if header["width"] != width or header["height"] != height:
         raise RuntimeError(
-            f"{path} is {header['width']}x{header['height']}, "
-            f"expected {width}x{height}"
+            f"{path} is {header['width']}x{header['height']}, expected {width}x{height}"
         )
     if header["bit_depth"] != 16:
         raise RuntimeError(f"{path} stores {header['bit_depth']} bits per sample")

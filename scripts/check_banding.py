@@ -15,12 +15,13 @@ Exit status is 0 when every frame stays under the plateau threshold.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DECODER = REPO_ROOT / "scripts" / "decode_heic_items.swift"
@@ -67,6 +68,7 @@ def decode_items(heic: Path, directory: Path) -> int:
     """Decode every HEIC item to PNG with ImageIO; return the item count."""
     result = subprocess.run(
         ["swift", str(DECODER), str(heic), str(directory)],
+        check=False,
         capture_output=True,
         text=True,
     )
@@ -106,7 +108,7 @@ def profile_stats(column: Sequence[int]) -> dict[str, float]:
     longest = 1
     current = 1
     changes = 0
-    for previous, value in zip(column, column[1:]):
+    for previous, value in itertools.pairwise(column):
         if value == previous:
             current += 1
             longest = max(longest, current)
@@ -130,7 +132,10 @@ def main(argv: Sequence[str]) -> int:
     height = grade["output"]["height"]
 
     metadata = subprocess.run(
-        ["wallpapper", "-e", str(heic)], capture_output=True, text=True
+        ["wallpapper", "-e", str(heic)],
+        check=False,
+        capture_output=True,
+        text=True,
     )
     index_by_altitude: dict[float, int] = {}
     for line in f"{metadata.stdout}\n{metadata.stderr}".splitlines():
@@ -159,7 +164,9 @@ def main(argv: Sequence[str]) -> int:
                 print(f"{altitude:>+7.1f}  item {index} did not decode")
                 failures += 1
                 continue
-            stats = [profile_stats(read_column(item, x, height)) for x in sample_columns]
+            stats = [
+                profile_stats(read_column(item, x, height)) for x in sample_columns
+            ]
             plateau = max(entry["plateau"] for entry in stats)
             changing = sum(entry["changing"] for entry in stats) / len(stats)
             levels = min(entry["levels"] for entry in stats)

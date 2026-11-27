@@ -27,9 +27,10 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -153,7 +154,7 @@ def parse_scalar(text: str) -> float | int | bool | str:
 
 def utc_now() -> str:
     """ISO-8601 timestamp with an explicit UTC offset."""
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def config_digest(config: Mapping[str, Any]) -> str:
@@ -203,9 +204,7 @@ def render_still(
     return time.perf_counter() - started
 
 
-def preview_size(
-    config: Mapping[str, Any], width: int, height: int
-) -> tuple[int, int]:
+def preview_size(config: Mapping[str, Any], width: int, height: int) -> tuple[int, int]:
     """Scale the output size down so its longest edge fits `preview.max_size`."""
     max_edge = int(config["preview"]["max_size"])
     scale = min(1.0, max_edge / float(max(width, height)))
@@ -337,16 +336,14 @@ def azimuth_test(
         bpy.context.view_layer.update()
 
         direction = sky_scene.direction_vector(sun_azimuth, AZIMUTH_TEST_ELEVATION_DEG)
-        predicted = world_to_camera_view(
-            scene, camera, Vector(direction) * 1000.0
-        )
+        predicted = world_to_camera_view(scene, camera, Vector(direction) * 1000.0)
         use_exr_output(scene, config)
         render_still(scene, path, AZIMUTH_TEST_SIZE, AZIMUTH_TEST_SIZE, 0.0)
         pixels, _ = read_pixels(path)
         luma = pixels[:, :, :3] @ LUMA_WEIGHTS
-        peak_y, peak_x = (int(value) for value in np.unravel_index(
-            int(np.argmax(luma)), luma.shape
-        ))
+        peak_y, peak_x = (
+            int(value) for value in np.unravel_index(int(np.argmax(luma)), luma.shape)
+        )
     finally:
         camera.data.lens = original["lens"]
         sky.sun_disc = original["sun_disc"]
@@ -546,7 +543,9 @@ def run_batch(
         if previews_enabled:
             use_png_output(scene)
             anchor_preview = run_dir / "preview" / "anchors" / f"{name}.png"
-            render_still(scene, anchor_preview, preview_width, preview_height, anchor_ev)
+            render_still(
+                scene, anchor_preview, preview_width, preview_height, anchor_ev
+            )
             fixed_preview = run_dir / "preview" / "fixed" / f"{name}.png"
             render_still(scene, fixed_preview, preview_width, preview_height, fixed_ev)
             scene.view_settings.exposure = 0.0
@@ -701,7 +700,8 @@ def run_sweep(
         )
         # Filenames stay ASCII and filesystem-safe; the sheet carries the label.
         slug = "_".join(
-            f"{key.split('.')[-1]}-{value}" for (key, _), value in zip(axes, combination)
+            f"{key.split('.')[-1]}-{value}"
+            for (key, _), value in zip(axes, combination)
         ).replace(" ", "")
         path = sweep_dir / f"{index:02d}_{slug}.png"
         render_still(scene, path, preview_width, preview_height, exposure)
@@ -766,6 +766,7 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as error:  # noqa: BLE001 - Blender only reports exit codes
+    except Exception as error:
+        # Blender only surfaces the exit code, so print the reason first.
         print(f"render_sky.py failed: {error}", file=sys.stderr)
         raise
