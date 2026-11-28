@@ -23,8 +23,8 @@
   },
   "stars": {
     "enabled": true,
-    "count": 3000,
-    "seed": 1,
+    "count": 3200,
+    "seed": 3,
     "fade": {
       "start_elevation_deg": -4,
       "full_elevation_deg": -24
@@ -103,7 +103,7 @@
       ],
       [
         -24,
-        4.6
+        5.2
       ],
       [
         -18,
