@@ -4,6 +4,12 @@ Generates a macOS **solar dynamic wallpaper**, a desktop background that follows
 
 The result is a fixed-heading, sky-only gradient without ground or a sun disc. There's also warm horizon band that grows and shrinks as the sun moves. A deterministic star field fades in as the sky darkens after sunset. Composition is "art-directed" (a per-altitude sun azimuth, not a real ephemeris), so morning and evening share the same sequence.
 
+Sky color at various sun altitudes:
+![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.png)
+
+Nighttime sky detail showing stars (not visible in above grid):
+![Dark night sky filled with stars](images/sky_e-24.000.avif)
+
 ## Pipeline
 
 | stage      | tool                            | output                                     |
