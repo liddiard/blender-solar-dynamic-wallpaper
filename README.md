@@ -16,11 +16,9 @@ The result is a fixed-heading, sky-only gradient without ground or a sun disc. T
 
 Note that each stage is runnable on its own.
 
-Masters stay scene-linear so the look can be regraded without re-rendering. A single sky frame renders in well under a second on a MacBook Air M3, so the whole batch renders in a few seconds.
-
 ## Requirements
 
-- macOS (ColorSync, ImageIO)
+- macOS (tested on Golden Gate)
 - [Blender](https://www.blender.org/download/) 5.3+
 - [Homebrew](https://brew.sh/)
 - Dependencies installed: `brew install uv wallpapper libheif imagemagick`
