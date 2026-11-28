@@ -1,4 +1,4 @@
-# Solar Dynamic Wallpaper
+# 🌅🌌 Blender Solar Dynamic Wallpaper
 
 Create a sky-gradient macOS solar wallpaper, a desktop background that adapts to the sun in your location. It aims to be reasonably close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a starless night sky, somewhat boring sunrises/sunsets, and an excessively saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
 
