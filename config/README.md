@@ -17,7 +17,8 @@ on that run — give the new look a new `run.tag` and re-render.
   A camera with `heading_deg: 0` faces +Y, and the sun and camera use the same
   convention, so only their difference matters visually. A positive
   `sun_azimuth_deg` minus `heading_deg` puts the sun to the right of frame
-  centre. The azimuth can be overridden per frame; see `elevations_deg`.
+  centre. The azimuth can be overridden per frame with `azimuth_deg`; see
+  `sun_positions`.
 - **Exposure is in stops (EV).** `+1` doubles linear light; `-1` halves it.
 - **Density factors are relative to Blender's reference atmosphere**, where
   `1.0` corresponds roughly to urban air/aerosols/ozone.
@@ -33,7 +34,7 @@ on that run — give the new look a new `run.tag` and re-render.
 | `wallpaper`       | no       | `render_sky.py`, `grade_sky.py`        | Master, grade and final wallpaper resolution          |
 | `sky`             | yes      | `render_sky.py`                        | The physical sky model                                |
 | `camera`          | yes      | `render_sky.py`                        | Framing and lens                                      |
-| `elevations_deg`  | yes      | `render_sky.py`                        | The set of frames and their per-frame sun azimuths    |
+| `sun_positions`   | yes      | `render_sky.py`                        | Frames, exposure, per-frame azimuth and sky overrides |
 | `preview`         | yes      | `render_sky.py`, `grade_sky.py`        | Review previews **and the delivered grade**           |
 | `stars`           | no       | `add_stars.py`                         | The post-grade night star overlay                     |
 | `delivery`        | no       | `dither_pngs.py`                       | Final display-space dither                            |
@@ -113,12 +114,12 @@ for the physical descriptions.
 | `aerosol_density`   | `0.8`   | Density of aerosol particles (water droplets). Controls haze, the warm glow around the sun, and how orange a low sun looks. `0` is no aerosols.                              |
 | `ozone_density`     | `0.2`   | Density of ozone molecules. Ozone absorbs some wavelengths and makes the sky appear bluer; it also shapes twilight colour. `0` is no ozone.                                   |
 | `ground_albedo`     | `0.3`   | Fraction of light reflected from the planet surface back into the atmosphere. Even though the ground is below the frame, this still contributes light to the sky.              |
-| `sun_azimuth_deg`   | `0.0`   | Default sun azimuth, mapped to Blender's `sun_rotation`. With `camera.heading_deg: 0`, a positive value puts the glow to the right of frame centre. An `elevations_deg` entry can override it per frame. |
+| `sun_azimuth_deg`   | `0.0`   | Default sun azimuth, mapped to Blender's `sun_rotation`. With `camera.heading_deg: 0`, a positive value puts the glow to the right of frame centre. A `sun_positions` entry can override it per frame with `azimuth_deg`. |
 
 Notes:
 
 - **The sun's elevation is not here.** It comes from each entry in
-  `elevations_deg`, which the renderer pushes into `sun_elevation` per frame.
+  `sun_positions`, which the renderer pushes into `sun_elevation` per frame.
 - **The disc is temporarily enabled during self-check** regardless of
   `sun_disc`, so the renderer can locate it and verify the azimuth convention.
   The setting only controls whether the disc appears in the actual masters.
@@ -126,13 +127,16 @@ Notes:
   sun azimuth by the same amount produces the same image, because the sky model
   is rotationally symmetric about the zenith. This holds per frame.
 - **The sun's azimuth can vary per frame.** `sky.sun_azimuth_deg` is the default;
-  an `elevations_deg` object entry can override `sun_azimuth_deg` for that frame.
-  This keeps the warm, front-lit low sun while turning high-sun frames away from
-  the aureole.
+  a `sun_positions` entry can override it with `azimuth_deg`. This keeps the
+  warm, front-lit low sun while turning high-sun frames away from the aureole.
+- **Any sky setting can be overridden per frame.** Add a `sky` object to a
+  `sun_positions` entry and include only the keys that should differ from the
+  base block. The override is shallow-merged over `sky`, so unspecified keys
+  keep their base values. `sky.sun_azimuth_deg` is the exception: per-frame
+  azimuth belongs in `azimuth_deg`, and setting it inside `sky` is rejected.
 - **There is no separate aureole strength.** `aerosol_density` is the only Mie
-  knob and it changes every frame, including the sunsets. Moving the sun out of
-  frame — a larger azimuth difference — is the way to keep the low-altitude look
-  untouched.
+  knob. It is global unless overridden, so a high-sun entry can lower
+  `sky.aerosol_density` to clear the aureole without changing the sunsets.
 - The current densities are art-directed, not meteorological measurements:
   `aerosol_density` below 1 clears the air, while `ozone_density` above 1
   deepens the blue. None of the `sky` values are range-validated, so keep
@@ -149,12 +153,13 @@ value:
 | Sunset too orange or red                           | Lower `aerosol_density`; if it stays red, raise `ozone_density`.           |
 | Sunset too pale, grey or milky                     | Raise `aerosol_density`; check `air_density`.                              |
 | Daytime sky too cyan                               | Lower `ozone_density` or `air_density`.                                    |
-| Daytime sky washed out by the sun's aureole        | Give high-elevation entries a `sun_azimuth_deg` near 180 (sun behind the camera); `aerosol_density` is global and also changes the sunsets. |
+| Daytime sky washed out by the sun's aureole        | Give high-elevation entries `azimuth_deg: 180` (sun behind the camera) and/or a lower `sky.aerosol_density` override. |
+| One altitude needs a different sky balance         | Add a `sky` override to that `sun_positions` entry instead of changing the base block. |
 | Warm band too high in frame                        | Lower `camera.frame_bottom_elevation_deg`.                                 |
 | Warm band too low, or mostly empty sky             | Raise `camera.frame_bottom_elevation_deg`.                                 |
 | Gradient feels compressed, colours change abruptly | Raise `camera.vfov_deg`.                                                   |
-| Sun glow too centred, want it more diagonal        | Increase the difference between `sun_azimuth_deg` and `heading_deg`.        |
-| Twilight muddy or crushed                          | Adjust `preview.exposure_anchors`.                                         |
+| Sun glow too centred, want it more diagonal        | Increase the difference between `azimuth_deg` and `heading_deg`.            |
+| Twilight muddy or crushed                          | Adjust `sun_positions[].exposure_ev`.                                      |
 | Banding visible                                    | Usually the 8-bit preview; check the EXR gradient before changing anything. |
 
 ## `camera`
@@ -183,51 +188,87 @@ does not change framing** — swapping it only changes the reported nominal lens
 The bottom-edge guard is structural: with `frame_bottom_elevation_deg: 0.5` or
 higher, the ground cannot enter the frame.
 
-## `elevations_deg`
+## `sun_positions`
 
-An ordered, non-empty list of solar altitudes, one per rendered frame. Each
-entry is either a bare number or an object with an optional per-frame azimuth:
+A non-empty list of solar positions, one per rendered frame, sorted by ascending
+`elevation_deg`. Every entry is an object:
 
 ```json
 [
-  -24, -18, -12, -6, -4, -2, 0, 2, 5,
-  {"elevation_deg": 10, "sun_azimuth_deg": 180},
-  {"elevation_deg": 20, "sun_azimuth_deg": 180},
-  {"elevation_deg": 40, "sun_azimuth_deg": 180},
-  {"elevation_deg": 60, "sun_azimuth_deg": 180}
+  {"elevation_deg": -24, "exposure_ev": 5.2},
+  {"elevation_deg": 0, "exposure_ev": -3.44},
+  {
+    "elevation_deg": 20,
+    "azimuth_deg": 180,
+    "exposure_ev": -4.92,
+    "sky": {"aerosol_density": 0.35}
+  }
 ]
 ```
 
-Bare numbers inherit `sky.sun_azimuth_deg`; an object entry supplies
-`elevation_deg` and may override `sun_azimuth_deg` for that frame. The object
-form is how the sequence keeps the warm, front-lit low sun while turning the
-high-sun frames away from the aureole, where the sky is blue instead of washed
-out. `elevation_deg` must be unique because it is the frame's identity in
-filenames, the manifest and the macOS altitude metadata.
+Required keys:
 
-If the jump from a front-lit frame to a back-lit one is too abrupt in the
-wallpaper, add an intermediate entry such as
-`{"elevation_deg": 7.5, "sun_azimuth_deg": 90}`. The exposure anchors interpolate
-automatically.
+| Option          | Meaning                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `elevation_deg` | Solar altitude for the frame. Must be unique across the list.           |
+| `exposure_ev`   | Exposure in stops for this frame. Drives the review preview and grade.  |
+
+Optional keys:
+
+| Option        | Meaning                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `azimuth_deg` | Per-frame sun azimuth. Defaults to `sky.sun_azimuth_deg`.                                                                                |
+| `sky`         | Object of per-frame sky overrides. Shallow-merged over the base `sky` block; omitted keys keep their base values. See the `sky` section. |
+
+`elevation_deg` is the frame's identity in filenames, the manifest and the macOS
+altitude metadata, so it must be unique. Entries must be in ascending order;
+`render_sky.py` rejects an out-of-order list rather than sorting it silently.
+The order here is the render and contact-sheet order; packaging later sorts
+frames brightest-first.
+
+Exposure values are linearly interpolated **in stops** between entries and
+clamped outside the first and last entry. Over the current rendered range the
+curve runs from `+5.2 EV` at −24° (brightening the dark twilight frame) to
+`−5.07 EV` at 60° (pulling the bright daytime sky down), with the crossover
+between −6° and −4°. The old `−90°` and `+90°` clamp anchors are gone; values
+outside the rendered range clamp to the first or last frame's exposure.
+
+The `sky` override is how one frame can differ from the base look without
+changing every other frame. For example, a high-sun frame can use
+`"sky": {"aerosol_density": 0.35}` to clear the aureole while the low sunsets
+keep the base aerosol density. The override is shallow: only the keys you list
+change. Unknown keys are rejected, and `sky.sun_azimuth_deg` is not allowed
+inside the override — use `azimuth_deg` instead.
+
+The per-frame exposure is stored in the manifest as `exposure_ev`, and
+`grade_sky.py` applies exactly that value to the master. Changing an entry's
+exposure therefore changes the delivered wallpaper, not just the review sheet;
+re-render to regenerate the manifest. The manifest also reports
+`suggested_ev_for_midgrey`, a diagnostic that says what exposure would place the
+frame's mean luminance at 0.18. It is informational only.
 
 Each entry produces one master, one pair of review previews (when previews are
 enabled), and one entry in the run manifest. Frames are named from the elevation
 with an explicit sign, e.g. `sky_e-024.000.exr` and `sky_e+020.000.exr`, so
 lexical order equals numeric order.
 
-This list is also the sampling grid for the exposure anchors and, downstream, the
-set of altitudes published to macOS. The order here is the render and contact
-sheet order; packaging later sorts frames brightest-first. Negative values are
-twilight and night. Use `--elevations` on `render_sky.py`, `grade_sky.py`,
-`add_stars.py` or `build_wallpaper.py` to work with a subset without editing the
-config. An ad-hoc altitude passed to `render_sky.py` with `--elevations` that is
-not in this list uses `sky.sun_azimuth_deg`.
+If the jump from a front-lit frame to a back-lit one is too abrupt in the
+wallpaper, add an intermediate entry such as
+`{"elevation_deg": 7.5, "azimuth_deg": 90, "exposure_ev": -4.5}`. Exposure
+interpolates automatically for ad-hoc elevations, but every configured entry
+must carry its own `exposure_ev`.
+
+Use `--elevations` on `render_sky.py`, `grade_sky.py`, `add_stars.py` or
+`build_wallpaper.py` to work with a subset without editing the config. An ad-hoc
+altitude passed to `render_sky.py` with `--elevations` that is not in this list
+uses an interpolated exposure, the base `sky` settings and
+`sky.sun_azimuth_deg`.
 
 ## `preview`
 
 > **This block is not all preview-only.** `display_device`, `view_transform`,
-> `look`, `gamma` and `exposure_anchors` define the **delivered** grade too.
-> Only `enabled`, `max_size` and `fixed_ev` are review-only.
+> `look` and `gamma` define the **delivered** grade too. Only `enabled`,
+> `max_size` and `fixed_ev` are review-only.
 
 | Option              | Current        | Meaning                                                                                                                                                                                                                  |
 | ------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -238,24 +279,10 @@ not in this list uses `sky.sun_azimuth_deg`.
 | `look`              | `"None"`       | OCIO look applied on top of the view transform, such as an AgX contrast look. `"None"` means no additional look.                                                                                                          |
 | `gamma`             | `1.0`          | Extra gamma correction applied after the display transform. `1.0` is neutral.                                                                                                                                            |
 | `fixed_ev`          | `-5.4`         | Exposure in stops for the "fixed" contact sheet only. It shows the honest day-to-night luminance progression and is not used for grading.                                                                                |
-| `exposure_anchors`  | 15 pairs       | `[elevation_deg, EV]` pairs defining per-frame exposure. Used for the anchor previews **and** copied into the manifest for the grade. See below.                                                                          |
 
-### `exposure_anchors`
-
-A list of `[solar_elevation_deg, exposure_ev]` pairs, sorted by elevation, with
-at least two entries. Values are linearly interpolated **in stops** between
-anchors and clamped outside the first and last anchor. Over the rendered range,
-the current curve runs from `+4.6 EV` at −24° (brightening the dark twilight
-frame) to `−5.07 EV` at 60° (pulling the bright daytime sky down), with the
-crossover between −6° and −4°. The `−90°` and `+90°` endpoints exist to clamp
-values outside the rendered elevations.
-
-The interpolated value is stored per frame in the manifest as
-`preview_ev_anchors`, and `grade_sky.py` applies exactly that exposure to the
-master. Changing the anchors therefore changes the delivered wallpaper, not just
-the review sheet; re-render to regenerate the manifest. The manifest also reports
-`suggested_ev_for_midgrey`, a diagnostic that says what exposure would place the
-frame's mean luminance at 0.18. It is informational only.
+Per-frame exposure is not configured here. It lives with the sun position in
+`sun_positions[].exposure_ev`, so the altitude and its associated exposure are
+edited together.
 
 ## `stars`
 
@@ -362,23 +389,31 @@ only; they never write masters.
 Sweeps use the azimuth scheduled for `--sweep-elevation`, so a sweep at 20° sees
 the same anti-solar light as the delivered frame. If the sweep axis is
 `sky.sun_azimuth_deg`, the swept value overrides the schedule so azimuth can
-still be explored directly.
+still be explored directly. Swept `sky.*` values also take precedence over that
+frame's per-frame overrides for the swept key, so a sweep remains useful on a
+frame whose `sky` object overrides the same setting.
 
 ## Coupled settings worth remembering
 
-- **Sun position is a relationship**: `sun_azimuth_deg - heading_deg`. Changing
-  both by the same amount changes nothing.
-- **Sun azimuth is per frame**: `sky.sun_azimuth_deg` is the default; an
-  elevation entry's `sun_azimuth_deg` overrides it. The low-altitude and
+- **Sun position is a relationship**: `azimuth_deg - heading_deg`. Changing both
+  by the same amount changes nothing.
+- **Sun azimuth is per frame**: `sky.sun_azimuth_deg` is the default; a
+  `sun_positions` entry's `azimuth_deg` overrides it. The low-altitude and
   high-altitude frames can therefore use different light directions.
+- **Sky settings can be per frame**: a `sun_positions` entry's `sky` object is
+  shallow-merged over the base block. Use it when one altitude needs a different
+  aerosol/ozone balance than the rest; use the base block when all frames should
+  move together.
 - **Anti-solar frames are darker**: turning the sun behind the camera removes
   the aureole but also lowers the frame's luminance. Re-check
-  `preview.exposure_anchors` above 10° if the high-sun frames feel underexposed.
+  `sun_positions[].exposure_ev` above 10° if the high-sun frames feel
+  underexposed.
 - **Framing is two numbers**: `frame_bottom_elevation_deg` and `vfov_deg`. The
   top edge is their sum, and the pitch is the bottom plus half the field of view
   (equivalently, halfway between the bottom and top edges).
-- **Exposure is one curve**: `preview.exposure_anchors` drives both the review
-  sheet and the grade. `preview.fixed_ev` drives only the second sheet.
+- **Exposure is per frame**: `sun_positions[].exposure_ev` drives both the review
+  sheet and the grade, interpolated in stops for ad-hoc elevations.
+  `preview.fixed_ev` drives only the second sheet.
 - **Resolution is shared**: `wallpaper.width/height` sizes the masters, the
   graded PNGs, the star field and therefore the HEIC. Changing it changes the
   star pattern's pixel layout too.

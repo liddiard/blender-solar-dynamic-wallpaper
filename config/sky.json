@@ -61,31 +61,62 @@
     "frame_bottom_elevation_deg": 0.5,
     "sensor_mm": 36.0
   },
-  "elevations_deg": [
-    -24,
-    -18,
-    -12,
-    -6,
-    -4,
-    -2,
-    0,
-    2,
-    5,
+  "sun_positions": [
+    {
+      "elevation_deg": -24,
+      "exposure_ev": 5.2
+    },
+    {
+      "elevation_deg": -18,
+      "exposure_ev": 3.3
+    },
+    {
+      "elevation_deg": -12,
+      "exposure_ev": 1.5
+    },
+    {
+      "elevation_deg": -6,
+      "exposure_ev": -0.73
+    },
+    {
+      "elevation_deg": -4,
+      "exposure_ev": -1.62
+    },
+    {
+      "elevation_deg": -2,
+      "exposure_ev": -2.77
+    },
+    {
+      "elevation_deg": 0,
+      "exposure_ev": -3.44
+    },
+    {
+      "elevation_deg": 2,
+      "exposure_ev": -4.24
+    },
+    {
+      "elevation_deg": 5,
+      "exposure_ev": -4.78
+    },
     {
       "elevation_deg": 10,
-      "sun_azimuth_deg": 180
+      "azimuth_deg": 180,
+      "exposure_ev": -4.6
     },
     {
       "elevation_deg": 20,
-      "sun_azimuth_deg": 180
+      "azimuth_deg": 180,
+      "exposure_ev": -4.92
     },
     {
       "elevation_deg": 40,
-      "sun_azimuth_deg": 180
+      "azimuth_deg": 180,
+      "exposure_ev": -4.94
     },
     {
       "elevation_deg": 60,
-      "sun_azimuth_deg": 180
+      "azimuth_deg": 180,
+      "exposure_ev": -5.07
     }
   ],
   "preview": {
@@ -95,68 +126,6 @@
     "view_transform": "AgX",
     "look": "None",
     "gamma": 1.0,
-    "fixed_ev": -5.4,
-    "exposure_anchors": [
-      [
-        -90,
-        8.0
-      ],
-      [
-        -24,
-        5.2
-      ],
-      [
-        -18,
-        3.3
-      ],
-      [
-        -12,
-        1.5
-      ],
-      [
-        -6,
-        -0.73
-      ],
-      [
-        -4,
-        -1.62
-      ],
-      [
-        -2,
-        -2.77
-      ],
-      [
-        0,
-        -3.44
-      ],
-      [
-        2,
-        -4.24
-      ],
-      [
-        5,
-        -4.78
-      ],
-      [
-        10,
-        -4.6
-      ],
-      [
-        20,
-        -4.92
-      ],
-      [
-        40,
-        -4.94
-      ],
-      [
-        60,
-        -5.07
-      ],
-      [
-        90,
-        -5.07
-      ]
-    ]
+    "fixed_ev": -5.4
   }
 }

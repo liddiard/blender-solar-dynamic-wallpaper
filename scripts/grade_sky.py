@@ -7,9 +7,9 @@ that were signed off.
     blender -b --factory-startup --python-exit-code 1 -P scripts/grade_sky.py -- \
         --run out/delivery-2560x1664 [--elevations +20,0,-18] [--force]
 
-The exposure for each frame comes from `preview_ev_anchors` in the run's
-manifest, so the graded output and the approved contact sheet can never drift
-apart without the manifest changing too.
+The exposure for each frame comes from `exposure_ev` in the run's manifest, so
+the graded output and the approved contact sheet can never drift apart without
+the manifest changing too.
 """
 
 from __future__ import annotations
@@ -143,7 +143,12 @@ def main() -> int:
     for frame in frames:
         source = run_dir / frame["master"]
         destination = png_dir / f"{Path(frame['master']).stem}.png"
-        exposure = float(frame["preview_ev_anchors"])
+        # Schema 2 runs stored the same value as `preview_ev_anchors`.
+        exposure = float(
+            frame["exposure_ev"]
+            if "exposure_ev" in frame
+            else frame["preview_ev_anchors"]
+        )
         grade_frame(scene, source, destination, exposure)
 
         stats = measure_png(destination)

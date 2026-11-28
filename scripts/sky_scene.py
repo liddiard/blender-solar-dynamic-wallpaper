@@ -29,9 +29,16 @@ REQUIRED_KEYS: tuple[str, ...] = (
     "render",
     "sky",
     "camera",
-    "elevations_deg",
+    "sun_positions",
     "preview",
 )
+
+SUN_POSITION_KEYS: frozenset[str] = frozenset(
+    {"elevation_deg", "azimuth_deg", "exposure_ev", "sky"}
+)
+# Per-frame azimuth lives at the entry level; allowing it inside the sky
+# override too would create two competing sources of truth.
+FORBIDDEN_SKY_OVERRIDE_KEYS: frozenset[str] = frozenset({"sun_azimuth_deg"})
 
 # The Multiple Scattering sky texture paints a ground hemisphere below the
 # horizon. Keeping the bottom edge of frame strictly above it is cheaper and
@@ -81,10 +88,13 @@ class CameraPlan:
 
 @dataclass(frozen=True)
 class FramePlan:
-    """A resolved frame: solar elevation and the azimuth used to light it."""
+    """A resolved frame: sun position, exposure and effective sky settings."""
 
     elevation_deg: float
     sun_azimuth_deg: float
+    exposure_ev: float
+    sky_overrides: Mapping[str, Any]
+    sky: Mapping[str, Any]
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
@@ -119,20 +129,14 @@ def validate_config(config: Mapping[str, Any]) -> None:
 
     plans = frame_plans(config)
     if not plans:
-        raise ValueError("elevations_deg must not be empty")
-    counts = Counter(plan.elevation_deg for plan in plans)
+        raise ValueError("sun_positions must not be empty")
+    elevations = [plan.elevation_deg for plan in plans]
+    if elevations != sorted(elevations):
+        raise ValueError("sun_positions must be sorted by ascending elevation")
+    counts = Counter(elevations)
     duplicates = sorted(value for value, count in counts.items() if count > 1)
     if duplicates:
-        raise ValueError(f"elevations_deg has duplicate elevations: {duplicates}")
-
-    anchors = config["preview"]["exposure_anchors"]
-    if len(anchors) < 2:
-        raise ValueError(
-            "preview.exposure_anchors needs at least two [elevation, ev] pairs"
-        )
-    elevations = [float(anchor[0]) for anchor in anchors]
-    if elevations != sorted(elevations):
-        raise ValueError("preview.exposure_anchors must be sorted by elevation")
+        raise ValueError(f"sun_positions has duplicate elevations: {duplicates}")
 
     if "stars" in config:
         stars.validate_settings(stars.resolve_settings(config))
@@ -169,9 +173,11 @@ def wallpaper_size(config: Mapping[str, Any]) -> tuple[int, int]:
     return resolution, resolution
 
 
-def exposure_at(elevation_deg: float, anchors: Sequence[Sequence[float]]) -> float:
-    """Interpolate preview exposure, in stops, across solar elevation."""
-    points = [(float(x), float(y)) for x, y in anchors]
+def exposure_at(elevation_deg: float, plans: Sequence[FramePlan]) -> float:
+    """Interpolate exposure, in stops, across resolved sun positions."""
+    points = [(plan.elevation_deg, plan.exposure_ev) for plan in plans]
+    if not points:
+        raise ValueError("sun_positions must not be empty")
     if elevation_deg <= points[0][0]:
         return points[0][1]
     if elevation_deg >= points[-1][0]:
@@ -183,53 +189,110 @@ def exposure_at(elevation_deg: float, anchors: Sequence[Sequence[float]]) -> flo
     return points[-1][1]
 
 
-def _frame_plan(entry: Any, default_azimuth: float) -> FramePlan:
-    """Parse one `elevations_deg` entry, which may be a number or an object."""
-    if isinstance(entry, Mapping):
-        if "elevation_deg" not in entry:
-            raise ValueError(
-                "elevations_deg object entries need an 'elevation_deg' key"
-            )
-        elevation = float(entry["elevation_deg"])
-        azimuth = float(entry.get("sun_azimuth_deg", default_azimuth))
-    elif isinstance(entry, bool) or not isinstance(entry, (int, float)):
-        raise TypeError(
-            "elevations_deg entries must be numbers or objects with an "
-            f"'elevation_deg' key (got {entry!r})"
+def _validate_sky_overrides(
+    overrides: Mapping[str, Any], base_sky: Mapping[str, Any]
+) -> None:
+    """Reject unknown, forbidden or unusable per-frame sky overrides."""
+    forbidden = sorted(set(overrides) & FORBIDDEN_SKY_OVERRIDE_KEYS)
+    if forbidden:
+        raise ValueError(
+            "sun_positions sky override cannot set "
+            f"{', '.join(forbidden)}; use the entry-level azimuth_deg instead"
         )
-    else:
-        elevation = float(entry)
-        azimuth = default_azimuth
+    unknown = sorted(set(overrides) - set(base_sky))
+    if unknown:
+        raise ValueError(
+            f"sun_positions sky override has unknown keys: {', '.join(unknown)}"
+        )
+    for key, value in overrides.items():
+        if key == "sun_disc":
+            if not isinstance(value, bool):
+                raise TypeError(
+                    f"sun_positions sky override sun_disc must be a boolean "
+                    f"(got {value!r})"
+                )
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(
+                f"sun_positions sky override {key} must be a number (got {value!r})"
+            )
+        if not math.isfinite(float(value)):
+            raise ValueError(
+                f"sun_positions sky override {key} is not finite: {value!r}"
+            )
 
-    if not math.isfinite(elevation) or not math.isfinite(azimuth):
-        raise ValueError(f"elevations_deg entry has a non-finite value: {entry!r}")
-    return FramePlan(elevation_deg=elevation, sun_azimuth_deg=azimuth)
+
+def _frame_plan(entry: Any, base_sky: Mapping[str, Any]) -> FramePlan:
+    """Parse one `sun_positions` entry and merge its sky overrides."""
+    if not isinstance(entry, Mapping):
+        raise TypeError(
+            "sun_positions entries must be objects with 'elevation_deg' and "
+            f"'exposure_ev' keys (got {entry!r})"
+        )
+
+    unknown = sorted(set(entry) - SUN_POSITION_KEYS)
+    if unknown:
+        raise ValueError(f"sun_positions entry has unknown keys: {', '.join(unknown)}")
+    missing = sorted({"elevation_deg", "exposure_ev"} - set(entry))
+    if missing:
+        raise ValueError(f"sun_positions entries need {', '.join(missing)} keys")
+
+    elevation = float(entry["elevation_deg"])
+    exposure = float(entry["exposure_ev"])
+    azimuth = float(entry.get("azimuth_deg", base_sky["sun_azimuth_deg"]))
+    overrides = entry.get("sky", {})
+    if not isinstance(overrides, Mapping):
+        raise TypeError(
+            f"sun_positions entry 'sky' must be an object (got {overrides!r})"
+        )
+    _validate_sky_overrides(overrides, base_sky)
+
+    for name, value in (
+        ("elevation_deg", elevation),
+        ("azimuth_deg", azimuth),
+        ("exposure_ev", exposure),
+    ):
+        if not math.isfinite(value):
+            raise ValueError(f"sun_positions entry has a non-finite {name}: {entry!r}")
+
+    return FramePlan(
+        elevation_deg=elevation,
+        sun_azimuth_deg=azimuth,
+        exposure_ev=exposure,
+        sky_overrides=dict(overrides),
+        sky={**base_sky, **overrides, "sun_azimuth_deg": azimuth},
+    )
 
 
 def frame_plans(config: Mapping[str, Any]) -> list[FramePlan]:
-    """Resolve `elevations_deg` entries into per-frame render parameters.
+    """Resolve `sun_positions` into per-frame render parameters.
 
-    A bare number inherits `sky.sun_azimuth_deg`; an object entry supplies
-    `elevation_deg` and an optional `sun_azimuth_deg`. The object form lets one
-    frame face away from the sun without changing the default for the rest.
+    Each entry supplies `elevation_deg` and `exposure_ev`, may override the
+    azimuth, and may shallow-merge a `sky` object over the base sky settings.
     """
-    default_azimuth = float(config["sky"]["sun_azimuth_deg"])
-    return [_frame_plan(entry, default_azimuth) for entry in config["elevations_deg"]]
+    base_sky = config["sky"]
+    return [_frame_plan(entry, base_sky) for entry in config["sun_positions"]]
 
 
 def frame_plan_for(config: Mapping[str, Any], elevation_deg: float) -> FramePlan:
-    """Resolve one elevation, falling back to the global sun azimuth.
+    """Resolve one elevation, interpolating exposure for ad-hoc altitudes.
 
     Used by `--elevations` overrides and sweeps, where the requested altitude
-    may not be in the configured schedule.
+    may not be in the configured schedule. Ad-hoc frames use the base sky
+    settings and the global sun azimuth.
     """
     elevation = float(elevation_deg)
-    for plan in frame_plans(config):
+    plans = frame_plans(config)
+    for plan in plans:
         if plan.elevation_deg == elevation:
             return plan
+    base_sky = config["sky"]
     return FramePlan(
         elevation_deg=elevation,
-        sun_azimuth_deg=float(config["sky"]["sun_azimuth_deg"]),
+        sun_azimuth_deg=float(base_sky["sun_azimuth_deg"]),
+        exposure_ev=exposure_at(elevation, plans),
+        sky_overrides={},
+        sky=dict(base_sky),
     )
 
 
@@ -251,9 +314,8 @@ def direction_vector(
     )
 
 
-def apply_sky(config: Mapping[str, Any], sky: bpy.types.ShaderNodeTexSky) -> None:
-    """Push the `sky` block onto an existing Sky Texture node."""
-    settings = config["sky"]
+def apply_sky(settings: Mapping[str, Any], sky: bpy.types.ShaderNodeTexSky) -> None:
+    """Push a resolved `sky` settings mapping onto an existing Sky Texture node."""
     sky.sky_type = "MULTIPLE_SCATTERING"
     sky.sun_disc = bool(settings["sun_disc"])
     sky.sun_size = math.radians(float(settings["sun_size_deg"]))
@@ -266,7 +328,8 @@ def apply_sky(config: Mapping[str, Any], sky: bpy.types.ShaderNodeTexSky) -> Non
 
 
 def apply_frame(sky: bpy.types.ShaderNodeTexSky, plan: FramePlan) -> None:
-    """Aim the sky texture's sun at one frame's elevation and azimuth."""
+    """Apply one frame's sky settings and aim the sun at its elevation."""
+    apply_sky(plan.sky, sky)
     sky.sun_elevation = math.radians(plan.elevation_deg)
     sky.sun_rotation = math.radians(plan.sun_azimuth_deg)
 
@@ -320,7 +383,7 @@ def build_scene(
 
     sky = tree.nodes.new("ShaderNodeTexSky")
     sky.location = (-300.0, 0.0)
-    apply_sky(config, sky)
+    apply_sky(config["sky"], sky)
 
     background = tree.nodes.new("ShaderNodeBackground")
     background.location = (0.0, 0.0)

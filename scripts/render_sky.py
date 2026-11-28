@@ -51,7 +51,7 @@ from pipeline import (
     write_json_atomic,
 )
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # A ground hemisphere entering frame produces a near-total luminance drop
 # between adjacent rows (~1.0). Sky gradients stay far below this.
@@ -460,6 +460,11 @@ def describe_look(
     preview = config["preview"]
     azimuths = sorted({frame.sun_azimuth_deg for frame in frames})
     azimuth_text = "/".join(f"{value:.0f}" for value in azimuths)
+    override_text = (
+        " | per-frame sky overrides"
+        if any(frame.sky_overrides for frame in frames)
+        else ""
+    )
     return (
         f"{config['run']['tag']} | {suffix} | "
         f"vfov {plan.vfov_deg:.0f} deg | "
@@ -468,7 +473,8 @@ def describe_look(
         f"aerosol {float(sky['aerosol_density']):.2f} | "
         f"air {float(sky['air_density']):.2f} | "
         f"ozone {float(sky['ozone_density']):.2f} | "
-        f"alt {float(sky['altitude_m']):.0f} m | "
+        f"alt {float(sky['altitude_m']):.0f} m"
+        f"{override_text} | "
         f"{preview['view_transform']} / {preview['display_device']}"
     )
 
@@ -570,7 +576,6 @@ def run_batch(
     previews_enabled = bool(preview_config["enabled"]) and not args.no_previews
     width, height = sky_scene.wallpaper_size(config)
     preview_width, preview_height = preview_size(config, width, height)
-    anchors = preview_config["exposure_anchors"]
     fixed_ev = float(preview_config["fixed_ev"])
 
     frames: list[dict[str, Any]] = []
@@ -606,7 +611,7 @@ def run_batch(
                 "probably entered the frame"
             )
 
-        anchor_ev = float(sky_scene.exposure_at(elevation, anchors))
+        exposure_ev = frame_plan.exposure_ev
         anchor_preview: Path | None = None
         fixed_preview: Path | None = None
 
@@ -614,7 +619,7 @@ def run_batch(
             use_png_output(scene)
             anchor_preview = run_dir / "preview" / "anchors" / f"{name}.png"
             render_still(
-                scene, anchor_preview, preview_width, preview_height, anchor_ev
+                scene, anchor_preview, preview_width, preview_height, exposure_ev
             )
             fixed_preview = run_dir / "preview" / "fixed" / f"{name}.png"
             render_still(scene, fixed_preview, preview_width, preview_height, fixed_ev)
@@ -625,7 +630,7 @@ def run_batch(
                     (
                         f"{elevation:+.1f} deg  "
                         f"az {frame_plan.sun_azimuth_deg:.0f}  "
-                        f"EV {anchor_ev:+.2f}"
+                        f"EV {exposure_ev:+.2f}"
                     ),
                     anchor_preview,
                 )
@@ -644,7 +649,7 @@ def run_batch(
         size_mb = exr_path.stat().st_size / 1e6
         print(
             f"{elevation:>+7.1f} {frame_plan.sun_azimuth_deg:>5.0f} "
-            f"{anchor_ev:>+7.2f} {stats['mean']:>11.5f} "
+            f"{exposure_ev:>+7.2f} {stats['mean']:>11.5f} "
             f"{stats['p99']:>11.5f} {stats['max']:>11.5f} "
             f"{stats['row_step_max']:>6.3f} {exr_seconds:>6.2f} {size_mb:>7.1f}"
         )
@@ -653,6 +658,7 @@ def run_batch(
             {
                 "elevation_deg": elevation,
                 "sun_azimuth_deg": frame_plan.sun_azimuth_deg,
+                "sky_overrides": dict(frame_plan.sky_overrides),
                 "master": str(exr_path.relative_to(run_dir)),
                 "master_bytes": exr_path.stat().st_size,
                 "anchor_preview": (
@@ -661,7 +667,7 @@ def run_batch(
                 "fixed_preview": (
                     str(fixed_preview.relative_to(run_dir)) if fixed_preview else None
                 ),
-                "preview_ev_anchors": anchor_ev,
+                "exposure_ev": exposure_ev,
                 "preview_ev_fixed": fixed_ev,
                 "suggested_ev_for_midgrey": suggested_ev_for_midgrey(stats["mean"]),
                 "render_seconds": exr_seconds,
@@ -774,18 +780,31 @@ def run_sweep(
 
         frame_plan = sky_scene.frame_plan_for(config, elevation)
         if sweeps_azimuth:
+            azimuth = float(config["sky"]["sun_azimuth_deg"])
             frame_plan = sky_scene.FramePlan(
                 elevation_deg=elevation,
-                sun_azimuth_deg=float(config["sky"]["sun_azimuth_deg"]),
+                sun_azimuth_deg=azimuth,
+                exposure_ev=frame_plan.exposure_ev,
+                sky_overrides=frame_plan.sky_overrides,
+                sky={**frame_plan.sky, "sun_azimuth_deg": azimuth},
             )
         camera_plan = sky_scene.plan_camera(config)
-        sky_scene.apply_sky(config, sky)
         sky_scene.apply_camera(camera_plan, camera)
         sky_scene.apply_frame(sky, frame_plan)
 
-        exposure = float(
-            sky_scene.exposure_at(elevation, config["preview"]["exposure_anchors"])
-        )
+        # Sweeps are look-dev probes: apply the swept sky values on top of any
+        # per-frame overrides so the axis still varies at an overridden frame.
+        swept_sky = {
+            key.partition(".")[2]: value
+            for (key, _), value in zip(axes, combination)
+            if key.startswith("sky.")
+        }
+        if swept_sky:
+            sky_scene.apply_sky({**frame_plan.sky, **swept_sky}, sky)
+            sky.sun_elevation = math.radians(frame_plan.elevation_deg)
+            sky.sun_rotation = math.radians(frame_plan.sun_azimuth_deg)
+
+        exposure = frame_plan.exposure_ev
         label = "  ".join(
             f"{key.split('.')[-1]} {value}"
             for (key, _), value in zip(axes, combination)

@@ -67,10 +67,9 @@ Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a sub
 | key                        | meaning                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------ |
 | `wallpaper.width/height`   | exact-fit target, e.g. 2560×1664 (13" Air), 3024×1964 (14" Pro), 3456×2234 (16" Pro) |
-| `sky.*`                    | aerosol / air / ozone density, observer altitude, default sun azimuth                |
+| `sky.*`                    | base aerosol / air / ozone density, observer altitude, default sun azimuth            |
 | `camera.*`                 | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
-| `elevations_deg`           | the frames to render, their solar altitudes, and optional per-frame sun azimuths     |
-| `preview.exposure_anchors` | the day→night exposure curve; also what the grade uses                               |
+| `sun_positions`            | frames: elevation, exposure, optional azimuth, and per-frame `sky` overrides         |
 | `stars.*`                  | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`          | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
@@ -78,7 +77,7 @@ Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky t
 
 ## Review loop
 
-Script 1 (under Usage) also writes a manifest, per-frame previews, and two labeled contact sheets (one with the exposure curve applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results. Sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
+Script 1 (under Usage) also writes a manifest, per-frame previews, and two labeled contact sheets (one with each frame's configured exposure applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results. Sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
 
 ## Output layout
 
@@ -102,11 +101,12 @@ out/<tag>/
 ## Technical notes
 
 - **Sun and camera convention.** `sun_rotation = R` places the sun at compass azimuth `R`, measured from +Y towards +X; a camera facing heading `H` is `rotation_euler = (90°, 0, −H)`. Both are asserted at render time.
-- **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; an `elevations_deg` entry can override it. The delivered sequence is front-lit through 5° and back-lit from 10°, which keeps the warm low sun and removes the high-sun aureole. The anti-solar sky is darker, so `preview.exposure_anchors` is the place to rebalance the high frames.
+- **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; a `sun_positions` entry's `azimuth_deg` can override it. The delivered sequence is front-lit through 5° and back-lit from 10°, which keeps the warm low sun and removes the high-sun aureole. The anti-solar sky is darker, so `sun_positions[].exposure_ev` is the place to rebalance the high frames.
+- **Sky settings can change per altitude.** A `sun_positions` entry may carry a `sky` object whose keys are shallow-merged over the base `sky` block. This allows, for example, a lower aerosol density on high-sun frames without changing the sunset frames. `sun_azimuth_deg` is base-only; use `azimuth_deg` for per-frame azimuth.
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
-- **Exposure is not baked in.** Anchors live under `preview.` and are applied at grade time. They were tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
+- **Exposure is not baked in.** Per-frame exposure lives in `sun_positions[].exposure_ev` and is applied at grade time. It was tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than color noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
-- **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the exposure anchors do not brighten the stars at −24° relative to −18°.
+- **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the per-frame exposure values do not brighten the stars at −24° relative to −18°.
 - **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright. This replaces the reference implementation's 742-entry RGB lookup table.
 - **The 1 px cores survive the HEIC.** The wallpaper is 10-bit 4:4:4 HEVC; a round trip at quality 70 and 95 preserved the single-pixel cores in testing. The wallpaper still needs to be exact-fit: macOS scaling would blur them.
 - **Solar nodes cover the compass, not just the altitude.** macOS shows the
