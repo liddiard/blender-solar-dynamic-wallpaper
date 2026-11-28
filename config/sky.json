@@ -27,7 +27,7 @@
     "seed": 1,
     "fade": {
       "start_elevation_deg": -4,
-      "full_elevation_deg": -18
+      "full_elevation_deg": -24
     },
     "temperature": {
       "median_k": 6000,
@@ -71,10 +71,22 @@
     0,
     2,
     5,
-    {"elevation_deg": 10, "sun_azimuth_deg": 180},
-    {"elevation_deg": 20, "sun_azimuth_deg": 180},
-    {"elevation_deg": 40, "sun_azimuth_deg": 180},
-    {"elevation_deg": 60, "sun_azimuth_deg": 180}
+    {
+      "elevation_deg": 10,
+      "sun_azimuth_deg": 180
+    },
+    {
+      "elevation_deg": 20,
+      "sun_azimuth_deg": 180
+    },
+    {
+      "elevation_deg": 40,
+      "sun_azimuth_deg": 180
+    },
+    {
+      "elevation_deg": 60,
+      "sun_azimuth_deg": 180
+    }
   ],
   "preview": {
     "enabled": true,
@@ -127,23 +139,23 @@
       ],
       [
         10,
-        -5.1
+        -4.6
       ],
       [
         20,
-        -5.42
+        -4.92
       ],
       [
         40,
-        -5.44
+        -4.94
       ],
       [
         60,
-        -5.57
+        -5.07
       ],
       [
         90,
-        -5.57
+        -5.07
       ]
     ]
   }
