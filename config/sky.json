@@ -49,16 +49,16 @@
     "sun_disc": false,
     "sun_size_deg": 0.545,
     "altitude_m": 0.0,
-    "air_density": 1.0,
-    "aerosol_density": 0.5,
-    "ozone_density": 1.5,
+    "air_density": 2.0,
+    "aerosol_density": 0.8,
+    "ozone_density": 0.2,
     "ground_albedo": 0.3,
     "sun_azimuth_deg": 0.0
   },
   "camera": {
     "heading_deg": 0.0,
-    "vfov_deg": 28.0,
-    "frame_bottom_elevation_deg": 1.0,
+    "vfov_deg": 22.0,
+    "frame_bottom_elevation_deg": 0.5,
     "sensor_mm": 36.0
   },
   "elevations_deg": [
