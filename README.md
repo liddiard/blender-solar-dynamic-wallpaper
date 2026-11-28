@@ -30,7 +30,7 @@ Note that each stage is runnable on its own.
 - Dependencies installed: `brew install uv wallpapper libheif imagemagick`
 - Swift toolchain for the ImageIO-based HEIC verification
 
-Python dependencies are declared in `pyproject.toml` and locked in `uv.lock`. `uv run` syncs them on demand, or run `uv sync` once. Blender-backed scripts (`render_sky.py`, `grade_sky.py`) use Blender's own bundled Python and numpy instead, so they are invoked through `blender`, not `uv`.
+Python dependencies are declared in `pyproject.toml`. `uv run` syncs them on demand, or run `uv sync` once. Blender scripts (`render_sky.py`, `grade_sky.py`) use Blender's own bundled Python and numpy instead, so they are invoked through `blender`, not `uv`.
 
 ## Usage
 
@@ -78,7 +78,7 @@ Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky t
 
 ## Review loop
 
-Step 1 also writes a manifest, per-frame previews, and two labelled contact sheets (one with the exposure curve applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results — sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
+Step 1 also writes a manifest, per-frame previews, and two labeled contact sheets (one with the exposure curve applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results — sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
 
 ## Output layout
 
