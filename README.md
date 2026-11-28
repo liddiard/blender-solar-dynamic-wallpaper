@@ -1,8 +1,8 @@
 # Solar Dynamic Wallpaper
 
-Generates a macOS **solar dynamic wallpaper**, a desktop background that follows the actual sun. It aims to be fairly close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a excessively saturated daytime sky. It's rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-painted gradients.
+Create a sky-gradient macOS solar wallpaper, a desktop background that follows the sun based on your location. It aims to be reasonably close to a photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a starless night sky, somewhat boring sunrises/sunsets, and an excessively saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
 
-The result is a fixed-heading, sky-only gradient without ground or a sun disc. There's also warm horizon band that grows and shrinks as the sun moves. A deterministic star field fades in as the sky darkens after sunset. Composition is "art-directed" (a per-altitude sun azimuth, not a real ephemeris), so morning and evening share the same sequence.
+The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm horizon band that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
 
 Sky color at various sun altitudes:
 ![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.png)
