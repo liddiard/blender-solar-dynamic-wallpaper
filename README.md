@@ -1,8 +1,8 @@
 # 🌅🌌 Blender Solar Dynamic Wallpaper
 
-Create a sky-gradient macOS solar wallpaper, a desktop background that adapts to the sun in your location. It aims to be reasonably close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a starless night sky, somewhat boring sunrises/sunsets, and an excessively saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
+Create a macOS sky-gradient solar wallpaper, a desktop background that changes based on the sun position your location. It aims to be reasonably close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a starless night sky, somewhat boring sunrises/sunsets, and an excessively saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
 
-The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm horizon band that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
+The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm-color horizon that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
 
 Sky color at various sun altitudes:
 ![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.avif)
@@ -30,7 +30,7 @@ Note that each stage is runnable on its own.
 - Dependencies installed: `brew install uv wallpapper libheif imagemagick`
 - Swift toolchain for the ImageIO-based HEIC verification
 
-Python dependencies are declared in `pyproject.toml`. `uv run` syncs them on demand, or run `uv sync` once. Blender scripts (`render_sky.py`, `grade_sky.py`) use Blender's own bundled Python and numpy instead, so they are invoked through `blender`, not `uv`.
+Python dependencies are managed with `uv`, declared in `pyproject.toml`. Blender scripts (`render_sky.py`, `grade_sky.py`) use Blender's bundled Python and numpy instead, so they are run through `blender` rather than `uv`.
 
 ## Usage
 
@@ -58,11 +58,15 @@ uv run python scripts/check_banding.py --run out/run-01 --heic out/run-01/wallpa
 
 In Finder, right-click the output .heic file and choose "Set Desktop Picture" to apply it.
 
-Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a subset; `--sweep sky.aerosol_density=0.4,0.7,1.0 --sweep-elevation=0` to render a parameter grid as previews; `--approve --tag <tag>` to record sign-off in a run.
+Useful flags:
+
+- `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a subset of image frames
+- `--sweep sky.aerosol_density=0.4,0.7,1.0 --sweep-elevation=0` to render a parameter grid as previews
+- `--approve --tag <tag>` to record sign-off in a run
 
 ## Configuration
 
-`config/sky.json` is the single source of truth; each script reads from it. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json` (along with a hash of it, so a run can always be traced back to its inputs).
+`config/sky.json` is the single source of truth that each script reads from. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json`.
 
 | key                      | meaning                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------ |
@@ -77,7 +81,7 @@ Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky t
 
 ## Review loop
 
-Script 1 (under Usage) also writes a manifest, per-frame previews, and two labeled contact sheets (one with each frame's configured exposure applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results. Sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
+Script #1 under [Usage](#usage) also writes a manifest, per-frame previews, and two labeled contact sheets: one at a fixed exposure, the other with each frame's configured exposure applied. `manifest.json` records every parameter, per-frame luminance statistics, and self-check results. Sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground doesn't enter the frame.
 
 ## Output layout
 
@@ -96,7 +100,7 @@ out/<tag>/
   *.heic                   the wallpaper
 ```
 
-`out/` is gitignored and fully regenerable from `config/` plus the scripts.
+`out/` is git-ignored and fully regenerable from `config/` + the scripts.
 
 ## Technical notes
 
