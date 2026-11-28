@@ -105,9 +105,9 @@ out/<tag>/
 - **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; an `elevations_deg` entry can override it. The delivered sequence is front-lit through 5° and back-lit from 10°, which keeps the warm low sun and removes the high-sun aureole. The anti-solar sky is darker, so `preview.exposure_anchors` is the place to rebalance the high frames.
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
 - **Exposure is not baked in.** Anchors live under `preview.` and are applied at grade time. They were tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
-- **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than colour noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
+- **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than color noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
 - **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the exposure anchors do not brighten the stars at −24° relative to −18°.
-- **Star colour is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright. This replaces the reference implementation's 742-entry RGB lookup table.
+- **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright. This replaces the reference implementation's 742-entry RGB lookup table.
 - **The 1 px cores survive the HEIC.** The wallpaper is 10-bit 4:4:4 HEVC; a round trip at quality 70 and 95 preserved the single-pixel cores in testing. The wallpaper still needs to be exact-fit: macOS scaling would blur them.
 - **Solar nodes cover the compass, not just the altitude.** macOS shows the
   node nearest the real sun's `(altitude, azimuth)`, so a single node per
@@ -119,11 +119,7 @@ out/<tag>/
   art-directed azimuth per altitude (front-lit low frames, back-lit frames from
   10° up), and the metadata claims the sun is wherever the real one is, which is
   what makes macOS track altitude alone.
-- **No appearance variants.** `wallpapper` resolves the `light`/`dark` indices
-  against manifest positions rather than image indices, which only works when
-  every image appears once — not the case now. They are optional, and the
-  working wallpapers this format is modelled on omit them too.
-- **`heif-convert` cannot verify colour.** libheif ignores the embedded ICC profile; verification decodes through ImageIO instead (`scripts/decode_heic_items.swift`), which is also what macOS uses.
+- **`heif-convert` cannot verify color.** libheif ignores the embedded ICC profile; verification decodes through ImageIO instead (`scripts/decode_heic_items.swift`), which is also what macOS uses.
 
 ## Development
 
@@ -150,7 +146,7 @@ scripts/
   png_io.py          shared 16-bit PNG read/write
   png_util.py        PNG header parsing shared by the above
   pipeline.py        shared CLI, path and JSON helpers
-  color.py           shared colourimetry constants (Rec.709 luma weights)
+  color.py           shared colorimetry constants (Rec.709 luma weights)
   wallpapper.py      wallpapper CLI wrapper and HEIC metadata parser
   contact_sheet.sh   labelled contact sheets with P3 tagging
   decode_heic_items.swift  ImageIO item decoder for verification
