@@ -96,55 +96,64 @@
     },
     {
       "elevation_deg": 4,
-      "exposure_ev": -4.78
-    },
-    {
-      "elevation_deg": 6,
-      "azimuth_deg": 90,
-      "exposure_ev": -3.6,
+      "exposure_ev": -4.78,
       "sky": {
-        "air_density": 1.2,
         "ozone_density": 1.0
       }
     },
     {
-      "elevation_deg": 12,
-      "azimuth_deg": 180,
-      "exposure_ev": -4.0,
+      "elevation_deg": 6,
+      "exposure_ev": -4.5,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 1.5,
-        "aerosol_density": 0.4
+        "ozone_density": 2.0,
+        "aerosol_density": 0.2
       }
     },
     {
-      "elevation_deg": 20,
-      "azimuth_deg": 180,
-      "exposure_ev": -4.0,
+      "elevation_deg": 12,
+      "exposure_ev": -4.4,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 2.5,
-        "aerosol_density": 0.0
+        "ozone_density": 3.0,
+        "aerosol_density": 0.06
+      }
+    },
+    {
+      "elevation_deg": 18,
+      "exposure_ev": -4.4,
+      "sky": {
+        "air_density": 1.0,
+        "ozone_density": 3.0,
+        "aerosol_density": 0.05
+      }
+    },
+    {
+      "elevation_deg": 24,
+      "exposure_ev": -4.2,
+      "sky": {
+        "air_density": 1.0,
+        "ozone_density": 3.5,
+        "aerosol_density": 0.05
       }
     },
     {
       "elevation_deg": 40,
-      "azimuth_deg": 180,
       "exposure_ev": -4.0,
       "sky": {
         "air_density": 0.9,
-        "ozone_density": 3.0,
-        "aerosol_density": 0.0
+        "ozone_density": 3.5,
+        "aerosol_density": 0.1
       }
     },
     {
       "elevation_deg": 60,
-      "azimuth_deg": 180,
+      "azimuth_deg": 0,
       "exposure_ev": -4.0,
       "sky": {
         "air_density": 0.8,
-        "ozone_density": 3.0,
-        "aerosol_density": 0.0
+        "ozone_density": 3.5,
+        "aerosol_density": 0.1
       }
     }
   ],
