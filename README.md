@@ -7,7 +7,7 @@ The images are sun azimuth-agnostic and only differ by altitude, so morning and 
 Sky color at various sun altitudes:
 ![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.png)
 
-Nighttime sky detail showing stars (not visible in above grid):
+Nighttime sky detail showing stars (not visible in grid above):
 ![Dark night sky filled with stars](images/sky_e-24.000.avif)
 
 ## Pipeline
@@ -62,7 +62,7 @@ Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a sub
 
 ## Configuration
 
-`config/sky.json` is the single source of truth — everything downstream sizes itself from it. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag`, since each run records the exact config it was rendered with in its `manifest.json` (along with a hash of it, so a run can always be traced back to its inputs).
+`config/sky.json` is the single source of truth; each script reads from it. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json` (along with a hash of it, so a run can always be traced back to its inputs).
 
 | key                        | meaning                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------ |
@@ -78,7 +78,7 @@ Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky t
 
 ## Review loop
 
-Step 1 also writes a manifest, per-frame previews, and two labeled contact sheets (one with the exposure curve applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results — sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
+Script 1 (under Usage) also writes a manifest, per-frame previews, and two labeled contact sheets (one with the exposure curve applied, one at a fixed exposure to show the true day-to-night progression). `manifest.json` records every parameter, per-frame luminance statistics, and the self-check results. Sun azimuth is verified by rendering the disc and locating it, and a luminance-jump test ensures the ground never enters the frame.
 
 ## Output layout
 
