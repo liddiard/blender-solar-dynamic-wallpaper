@@ -146,16 +146,7 @@ out/               generated artefacts (gitignored)
 - **Exposure is not baked in.** Per-frame exposure lives in `sun_positions[].exposure_ev` and is applied at grade time. It was tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than color noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
 - **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the per-frame exposure values do not brighten the stars at −24° relative to −18°.
-- **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright. This replaces the reference implementation's 742-entry RGB lookup table.
+- **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright.
 - **The 1 px cores survive the HEIC.** The wallpaper is 10-bit 4:4:4 HEVC; a round trip at quality 70 and 95 preserved the single-pixel cores in testing. The wallpaper still needs to be exact-fit: macOS scaling would blur them.
-- **Solar nodes cover the compass, not just the altitude.** macOS shows the
-  node nearest the real sun's `(altitude, azimuth)`, so a single node per
-  altitude would sit ~200° from the sun for most of the day and the nearest
-  match would collapse onto the brightest frame. Each frame is therefore
-  published at eight compass directions (45° apart). Wallpapper deduplicates
-  repeated file names, so the HEIC still holds one image per altitude and only
-  the metadata grows. The nodes are a deliberate fiction: the render uses an
-  art-directed azimuth per altitude (front-lit low frames, back-lit frames from
-  10° up), and the metadata claims the sun is wherever the real one is, which is
-  what makes macOS track altitude alone.
+- **Solar nodes cover the compass, not just the altitude.** macOS shows the node nearest the real sun's `(altitude, azimuth)`, so a single node per altitude would sit ~200° from the sun for most of the day and the nearest match would collapse onto the brightest frame. Each frame is therefore published at eight compass directions (45° apart). Wallpapper deduplicates repeated file names, so the HEIC still holds one image per altitude and only the metadata grows. The nodes are a deliberate fiction: the render uses an art-directed azimuth per altitude (front-lit low frames, back-lit frames from 10° up), and the metadata claims the sun is wherever the real one is, which is what makes macOS track altitude alone.
 - **`heif-convert` cannot verify color.** libheif ignores the embedded ICC profile; verification decodes through ImageIO instead (`scripts/decode_heic_items.swift`), which is also what macOS uses.
