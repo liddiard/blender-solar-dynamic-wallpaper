@@ -1,5 +1,5 @@
 [project]
-name = "solar-dynamic-wallpaper"
+name = "blender-solar-dynamic-wallpaper"
 version = "0.1.0"
 description = "Render and package a macOS solar dynamic wallpaper"
 readme = "README.md"
