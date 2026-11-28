@@ -62,6 +62,8 @@ AZIMUTH_TEST_SIZE = 256
 AZIMUTH_TEST_VFOV_DEG = 90.0
 AZIMUTH_TEST_SUN_SIZE_DEG = 2.0
 AZIMUTH_TOLERANCE_DEG = 1.0
+# Fraction of the disc peak used to isolate it from the sky for the centroid.
+AZIMUTH_DISC_THRESHOLD = 0.5
 
 # Only these paths may be swept: everything else would need scene surgery.
 SWEEP_PATHS: frozenset[str] = frozenset(
@@ -280,6 +282,44 @@ def framing_test(
     }
 
 
+def ndc_ray(ndc_x: float, ndc_y: float, vfov_deg: float, aspect: float) -> Vector:
+    """Camera-space direction for a normalized device coordinate.
+
+    Mirrors the projection `bpy_extras.object_utils.world_to_camera_view` uses,
+    so two NDC points can be compared as an angle even away from the centre.
+    """
+    half_height = math.tan(math.radians(vfov_deg) / 2.0)
+    half_width = half_height * aspect
+    return Vector(
+        (
+            (2.0 * ndc_x - 1.0) * half_width,
+            (2.0 * ndc_y - 1.0) * half_height,
+            -1.0,
+        )
+    ).normalized()
+
+
+def disc_centre(
+    luma: np.ndarray, threshold: float = AZIMUTH_DISC_THRESHOLD
+) -> tuple[float, float]:
+    """Sub-pixel `(x, y)` centre of the brightest disc, in pixel coordinates.
+
+    The sun disc is a flat, bright patch, so its brightest pixel is an arbitrary
+    point on it; a luminance-weighted centroid locates the centre instead.
+    """
+    weights = np.where(luma >= threshold * float(luma.max()), luma, 0.0)
+    rows, columns = np.indices(luma.shape)
+    total = float(weights.sum())
+    if total <= 0.0:
+        # Degenerate all-black render: report the peak so the check fails loudly.
+        peak_y, peak_x = np.unravel_index(int(np.argmax(luma)), luma.shape)
+        return float(peak_x) + 0.5, float(peak_y) + 0.5
+    return (
+        float((weights * (columns + 0.5)).sum() / total),
+        float((weights * (rows + 0.5)).sum() / total),
+    )
+
+
 def azimuth_test(
     scene: bpy.types.Scene,
     camera: bpy.types.Object,
@@ -288,19 +328,38 @@ def azimuth_test(
     plan: sky_scene.CameraPlan,
     scratch: Path,
 ) -> dict[str, Any]:
-    """Locate the sun disc and confirm it sits where the composition expects.
+    """Locate the sun disc and confirm the sky node puts it where expected.
 
     This is the disc-on test from the pipeline plan: rather than trusting the
     documented rotation convention, render it and measure. The expected screen
     position comes from projecting `direction_vector(sun_azimuth, elevation)`,
     so the check compares the sky node's azimuth against the same convention the
     camera uses -- the thing that actually determines composition.
+
+    The test camera is re-aimed at the sun rather than left at the composition
+    heading. Composition can put the sun well outside the frame -- any offset
+    beyond half the test field of view (45 degrees) -- where a perspective
+    projection blows up and the disc cannot be measured. Aiming at the sun keeps
+    the disc near the frame centre for any heading; the configured camera is
+    verified separately by `framing_test`.
     """
     sun_azimuth = float(config["sky"]["sun_azimuth_deg"])
-    expected_offset = (sun_azimuth - plan.heading_deg + 180.0) % 360.0 - 180.0
+    composition_offset = (sun_azimuth - plan.heading_deg + 180.0) % 360.0 - 180.0
+
+    test_plan = sky_scene.CameraPlan(
+        heading_deg=sun_azimuth,
+        vfov_deg=AZIMUTH_TEST_VFOV_DEG,
+        pitch_deg=AZIMUTH_TEST_ELEVATION_DEG,
+        frame_bottom_deg=AZIMUTH_TEST_ELEVATION_DEG - AZIMUTH_TEST_VFOV_DEG / 2.0,
+        frame_top_deg=AZIMUTH_TEST_ELEVATION_DEG + AZIMUTH_TEST_VFOV_DEG / 2.0,
+        lens_mm=(plan.sensor_mm / 2.0)
+        / math.tan(math.radians(AZIMUTH_TEST_VFOV_DEG / 2.0)),
+        sensor_mm=plan.sensor_mm,
+    )
 
     original = {
         "lens": camera.data.lens,
+        "rotation": tuple(camera.rotation_euler),
         "sun_disc": sky.sun_disc,
         "sun_size": sky.sun_size,
         "sun_elevation": sky.sun_elevation,
@@ -313,9 +372,8 @@ def azimuth_test(
         sky.sun_disc = True
         sky.sun_size = math.radians(AZIMUTH_TEST_SUN_SIZE_DEG)
         sky.sun_elevation = math.radians(AZIMUTH_TEST_ELEVATION_DEG)
-        camera.data.lens = (plan.sensor_mm / 2.0) / math.tan(
-            math.radians(AZIMUTH_TEST_VFOV_DEG / 2.0)
-        )
+        camera.data.lens = test_plan.lens_mm
+        camera.rotation_euler = test_plan.rotation_euler
         # Square test frame: the projection below assumes hfov == vfov.
         scene.render.resolution_x = AZIMUTH_TEST_SIZE
         scene.render.resolution_y = AZIMUTH_TEST_SIZE
@@ -327,36 +385,49 @@ def azimuth_test(
         render_still(scene, path, AZIMUTH_TEST_SIZE, AZIMUTH_TEST_SIZE, 0.0)
         pixels, _ = read_pixels(path)
         luma = pixels[:, :, :3] @ LUMA_WEIGHTS
-        peak_y, peak_x = (
-            int(value) for value in np.unravel_index(int(np.argmax(luma)), luma.shape)
-        )
     finally:
         camera.data.lens = original["lens"]
+        camera.rotation_euler = original["rotation"]
         sky.sun_disc = original["sun_disc"]
         sky.sun_size = original["sun_size"]
         sky.sun_elevation = original["sun_elevation"]
         scene.render.resolution_x = original["width"]
         scene.render.resolution_y = original["height"]
+        bpy.context.view_layer.update()
         path.unlink(missing_ok=True)
 
     height, width = luma.shape
-    measured_x = (peak_x + 0.5) / float(width)
-    measured_y = (peak_y + 0.5) / float(height)
+    centre_x, centre_y = disc_centre(luma)
+    measured_x = centre_x / float(width)
+    measured_y = centre_y / float(height)
     pixel_error = math.hypot(
         (measured_x - float(predicted.x)) * width,
         (measured_y - float(predicted.y)) * height,
     )
-    # Geometry near the frame centre: one pixel spans roughly vfov / size degrees.
-    degree_error = pixel_error * (AZIMUTH_TEST_VFOV_DEG / width)
+    # Compare the two screen positions as an angle so the tolerance means the
+    # same thing regardless of how far from the centre the disc lands.
+    aspect = width / float(height)
+    predicted_ray = ndc_ray(
+        float(predicted.x), float(predicted.y), AZIMUTH_TEST_VFOV_DEG, aspect
+    )
+    measured_ray = ndc_ray(measured_x, measured_y, AZIMUTH_TEST_VFOV_DEG, aspect)
+    cosine = max(-1.0, min(1.0, predicted_ray.dot(measured_ray)))
+    degree_error = math.degrees(math.acos(cosine))
 
     return {
-        "expected_azimuth_deg": expected_offset,
+        "composition_offset_deg": composition_offset,
+        "test_camera": {
+            "heading_deg": test_plan.heading_deg,
+            "elevation_deg": test_plan.pitch_deg,
+            "vfov_deg": test_plan.vfov_deg,
+            "size_px": AZIMUTH_TEST_SIZE,
+        },
         "sun_size_deg": AZIMUTH_TEST_SUN_SIZE_DEG,
         "predicted_ndc": {"x": float(predicted.x), "y": float(predicted.y)},
         "measured_ndc": {"x": measured_x, "y": measured_y},
-        "peak_pixel": {
-            "x": peak_x,
-            "y": peak_y,
+        "disc_centre_pixel": {
+            "x": centre_x,
+            "y": centre_y,
             "width": width,
             "height": height,
         },
