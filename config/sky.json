@@ -57,7 +57,7 @@
   },
   "camera": {
     "heading_deg": 0.0,
-    "vfov_deg": 22.0,
+    "vfov_deg": 28.0,
     "frame_bottom_elevation_deg": 0.5,
     "sensor_mm": 36.0
   },
