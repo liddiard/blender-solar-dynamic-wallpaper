@@ -67,7 +67,7 @@ geometry is ever added.
 | `samples`     | `1`     | Cycles samples per pixel. Higher values only cost time here.                                                                                                                                                                        |
 | `seed`        | `0`     | Cycles sampling seed.                                                                                                                                                                                                               |
 | `exr_codec`   | `"ZIP"` | EXR compression. Blender 5.3 accepts `NONE`, `ZIP`, `ZIPS`, `PIZ`, `RLE`, `PXR24`, `DWAA`, `DWAB`, `B44`, `B44A` and `HTJ2K`. `ZIP` is lossless and a good default; the `DWA` and `B44` families are lossy and much smaller. |
-| `color_depth` | `"32"`  | Bits per EXR channel: `"32"` stores full float, `"16"` stores half float (smaller, less precision and a smaller exponent range). Masters are RGB, so there is no alpha channel.                                                     |
+| `color_depth` | `32`    | Bits per EXR channel: `32` stores full float, `16` stores half float (smaller, less precision and a smaller exponent range). Masters are RGB, so there is no alpha channel.                                                        |
 | `denoise`     | `false` | Cycles denoising. Irrelevant for an analytic background.                                                                                                                                                                            |
 
 Masters are written in Blender's native working space (Linear Rec.709) as 32-bit
@@ -245,10 +245,10 @@ not in this list uses `sky.sun_azimuth_deg`.
 A list of `[solar_elevation_deg, exposure_ev]` pairs, sorted by elevation, with
 at least two entries. Values are linearly interpolated **in stops** between
 anchors and clamped outside the first and last anchor. Over the rendered range,
-the current curve runs from `+5.0 EV` at −24° (brightening the dark twilight
-frame) to `−5.57 EV` at 60° (pulling the bright daytime sky down), with the
-crossover near −6° to −4°. The `−90°` and `+90°` endpoints exist to clamp values
-outside the rendered elevations.
+the current curve runs from `+4.6 EV` at −24° (brightening the dark twilight
+frame) to `−5.07 EV` at 60° (pulling the bright daytime sky down), with the
+crossover between −6° and −4°. The `−90°` and `+90°` endpoints exist to clamp
+values outside the rendered elevations.
 
 The interpolated value is stored per frame in the manifest as
 `preview_ev_anchors`, and `grade_sky.py` applies exactly that exposure to the
@@ -277,11 +277,11 @@ contact sheets.
 | Option                     | Current | Meaning                                                                                                                                        |
 | -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `start_elevation_deg`      | `-4.0`  | At or above this solar elevation, stars are invisible (fade factor 0).                                                                          |
-| `full_elevation_deg`       | `-18.0` | At or below this elevation, stars are fully visible (fade factor 1). Must be lower than `start_elevation_deg`; between the two, a smoothstep. |
+| `full_elevation_deg`       | `-24.0` | At or below this elevation, stars are fully visible (fade factor 1). Must be lower than `start_elevation_deg`; between the two, a smoothstep. |
 
 The same stars dim together; the fade does not reveal a subset. With the current
-values, stars begin to appear just after sunset and are at full strength well
-into astronomical twilight.
+values, stars begin to appear just after sunset and reach full strength several
+degrees below the end of astronomical twilight (−18°).
 
 ### `stars.temperature`
 
@@ -318,9 +318,14 @@ displayed at its exact size.
 
 ## `delivery`
 
-An optional block read by `dither_pngs.py`. The dither is applied in display
-space after the grade and stars, because that is where the HEIC and the desktop
-compositor quantise the smooth gradient.
+An optional block read by `dither_pngs.py`. The dither settings live under
+`delivery.dither`, and the dither itself is applied in display space after the
+grade and stars, because that is where the HEIC and the desktop compositor
+quantise the smooth gradient. If `delivery` or `delivery.dither` is omitted, the
+built-in defaults are `0.8` for `amplitude_lsb8`, `1` for `grain` and `0` for
+`seed`.
+
+### `delivery.dither`
 
 | Option           | Current | Meaning                                                                                                                                                                                                                                                                  |
 | ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
