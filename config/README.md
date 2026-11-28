@@ -17,7 +17,7 @@ on that run — give the new look a new `run.tag` and re-render.
   A camera with `heading_deg: 0` faces +Y, and the sun and camera use the same
   convention, so only their difference matters visually. A positive
   `sun_azimuth_deg` minus `heading_deg` puts the sun to the right of frame
-  centre.
+  centre. The azimuth can be overridden per frame; see `elevations_deg`.
 - **Exposure is in stops (EV).** `+1` doubles linear light; `-1` halves it.
 - **Density factors are relative to Blender's reference atmosphere**, where
   `1.0` corresponds roughly to urban air/aerosols/ozone.
@@ -33,7 +33,7 @@ on that run — give the new look a new `run.tag` and re-render.
 | `wallpaper`       | no       | `render_sky.py`, `grade_sky.py`        | Master, grade and final wallpaper resolution          |
 | `sky`             | yes      | `render_sky.py`                        | The physical sky model                                |
 | `camera`          | yes      | `render_sky.py`                        | Framing and lens                                      |
-| `elevations_deg`  | yes      | `render_sky.py`                        | The set of frames that exist                          |
+| `elevations_deg`  | yes      | `render_sky.py`                        | The set of frames and their per-frame sun azimuths    |
 | `preview`         | yes      | `render_sky.py`, `grade_sky.py`        | Review previews **and the delivered grade**           |
 | `stars`           | no       | `add_stars.py`                         | The post-grade night star overlay                     |
 | `delivery`        | no       | `dither_pngs.py`                       | Final display-space dither                            |
@@ -109,11 +109,11 @@ for the physical descriptions.
 | `sun_disc`          | `false` | Enables the sun disc in the sky texture. It is off for delivery because the wallpaper contains sky only; the disc is also very bright and would clip in the display transform. |
 | `sun_size_deg`      | `0.545` | Angular diameter of the sun disc in degrees, if the disc is enabled. The real sun is about 0.53°.                                                                              |
 | `altitude_m`        | `0.0`   | Observer altitude above sea level in metres. `0` is a beach-level camera; raising it thins the atmosphere above the camera and changes sky brightness and colour.              |
-| `air_density`       | `1.0`   | Density of air molecules relative to Blender's reference. Drives Rayleigh scattering, hence how blue the sky is. `0` is no air.                                               |
-| `aerosol_density`   | `0.5`   | Density of aerosol particles (water droplets). Controls haze, the warm glow around the sun, and how orange a low sun looks. `0` is no aerosols.                              |
-| `ozone_density`     | `1.5`   | Density of ozone molecules. Ozone absorbs some wavelengths and makes the sky appear bluer; it also shapes twilight colour. `0` is no ozone.                                   |
+| `air_density`       | `2.0`   | Density of air molecules relative to Blender's reference. Drives Rayleigh scattering, hence how blue the sky is. `0` is no air.                                               |
+| `aerosol_density`   | `0.8`   | Density of aerosol particles (water droplets). Controls haze, the warm glow around the sun, and how orange a low sun looks. `0` is no aerosols.                              |
+| `ozone_density`     | `0.2`   | Density of ozone molecules. Ozone absorbs some wavelengths and makes the sky appear bluer; it also shapes twilight colour. `0` is no ozone.                                   |
 | `ground_albedo`     | `0.3`   | Fraction of light reflected from the planet surface back into the atmosphere. Even though the ground is below the frame, this still contributes light to the sky.              |
-| `sun_azimuth_deg`   | `0.0`   | Sun azimuth, mapped to Blender's `sun_rotation`. With `camera.heading_deg: 0`, a positive value puts the glow to the right of frame centre. Held constant for every frame.      |
+| `sun_azimuth_deg`   | `0.0`   | Default sun azimuth, mapped to Blender's `sun_rotation`. With `camera.heading_deg: 0`, a positive value puts the glow to the right of frame centre. An `elevations_deg` entry can override it per frame. |
 
 Notes:
 
@@ -124,7 +124,15 @@ Notes:
   The setting only controls whether the disc appears in the actual masters.
 - **Only the azimuth difference matters.** Rotating the camera heading and the
   sun azimuth by the same amount produces the same image, because the sky model
-  is rotationally symmetric about the zenith.
+  is rotationally symmetric about the zenith. This holds per frame.
+- **The sun's azimuth can vary per frame.** `sky.sun_azimuth_deg` is the default;
+  an `elevations_deg` object entry can override `sun_azimuth_deg` for that frame.
+  This keeps the warm, front-lit low sun while turning high-sun frames away from
+  the aureole.
+- **There is no separate aureole strength.** `aerosol_density` is the only Mie
+  knob and it changes every frame, including the sunsets. Moving the sun out of
+  frame — a larger azimuth difference — is the way to keep the low-altitude look
+  untouched.
 - The current densities are art-directed, not meteorological measurements:
   `aerosol_density` below 1 clears the air, while `ozone_density` above 1
   deepens the blue. None of the `sky` values are range-validated, so keep
@@ -141,6 +149,7 @@ value:
 | Sunset too orange or red                           | Lower `aerosol_density`; if it stays red, raise `ozone_density`.           |
 | Sunset too pale, grey or milky                     | Raise `aerosol_density`; check `air_density`.                              |
 | Daytime sky too cyan                               | Lower `ozone_density` or `air_density`.                                    |
+| Daytime sky washed out by the sun's aureole        | Give high-elevation entries a `sun_azimuth_deg` near 180 (sun behind the camera); `aerosol_density` is global and also changes the sunsets. |
 | Warm band too high in frame                        | Lower `camera.frame_bottom_elevation_deg`.                                 |
 | Warm band too low, or mostly empty sky             | Raise `camera.frame_bottom_elevation_deg`.                                 |
 | Gradient feels compressed, colours change abruptly | Raise `camera.vfov_deg`.                                                   |
@@ -157,7 +166,7 @@ configurable:
 | ---------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `heading_deg`                | `0.0`   | Compass heading the camera faces, in the same convention as `sky.sun_azimuth_deg`. Normally left at 0; it only matters relative to the sun.                            |
 | `vfov_deg`                   | `28.0`  | Vertical field of view in degrees. Must be between 0 and 170.                                                                                                          |
-| `frame_bottom_elevation_deg` | `1.0`   | Elevation of the bottom edge of frame. This is the composition knob, not a raw pitch. Must be at least `0.5` so the sky texture's ground hemisphere stays out of frame. |
+| `frame_bottom_elevation_deg` | `0.5`   | Elevation of the bottom edge of frame. This is the composition knob, not a raw pitch. Must be at least `0.5` so the sky texture's ground hemisphere stays out of frame. |
 | `sensor_mm`                  | `36.0`  | Sensor dimension in millimetres, used to derive the focal length. Must be greater than 0 and at most 100.                                                              |
 
 The renderer derives everything else:
@@ -166,8 +175,8 @@ The renderer derives everything else:
 - `frame_top_elevation_deg = frame_bottom_elevation_deg + vfov_deg`
 - `lens_mm = (sensor_mm / 2) / tan(vfov_deg / 2)`, with `sensor_fit = "VERTICAL"`
 
-For the current config that gives a pitch of 15°, a top edge at 29°, a nominal
-72.2 mm lens, and a horizontal field of view of about 42° at 2560×1664.
+For the current config that gives a pitch of 14.5°, a top edge at 28.5°, a
+nominal 72.2 mm lens, and a horizontal field of view of about 42° at 2560×1664.
 
 Because the focal length is derived from the field of view, **`sensor_mm` alone
 does not change framing** — swapping it only changes the reported nominal lens.
@@ -176,13 +185,32 @@ higher, the ground cannot enter the frame.
 
 ## `elevations_deg`
 
-An ordered, non-empty list of solar altitudes, one per rendered frame:
+An ordered, non-empty list of solar altitudes, one per rendered frame. Each
+entry is either a bare number or an object with an optional per-frame azimuth:
 
 ```json
-[-24, -18, -12, -6, -4, -2, 0, 2, 5, 10, 20, 40, 60]
+[
+  -24, -18, -12, -6, -4, -2, 0, 2, 5,
+  {"elevation_deg": 10, "sun_azimuth_deg": 180},
+  {"elevation_deg": 20, "sun_azimuth_deg": 180},
+  {"elevation_deg": 40, "sun_azimuth_deg": 180},
+  {"elevation_deg": 60, "sun_azimuth_deg": 180}
+]
 ```
 
-Each value produces one master, one pair of review previews (when previews are
+Bare numbers inherit `sky.sun_azimuth_deg`; an object entry supplies
+`elevation_deg` and may override `sun_azimuth_deg` for that frame. The object
+form is how the sequence keeps the warm, front-lit low sun while turning the
+high-sun frames away from the aureole, where the sky is blue instead of washed
+out. `elevation_deg` must be unique because it is the frame's identity in
+filenames, the manifest and the macOS altitude metadata.
+
+If the jump from a front-lit frame to a back-lit one is too abrupt in the
+wallpaper, add an intermediate entry such as
+`{"elevation_deg": 7.5, "sun_azimuth_deg": 90}`. The exposure anchors interpolate
+automatically.
+
+Each entry produces one master, one pair of review previews (when previews are
 enabled), and one entry in the run manifest. Frames are named from the elevation
 with an explicit sign, e.g. `sky_e-024.000.exr` and `sky_e+020.000.exr`, so
 lexical order equals numeric order.
@@ -192,7 +220,8 @@ set of altitudes published to macOS. The order here is the render and contact
 sheet order; packaging later sorts frames brightest-first. Negative values are
 twilight and night. Use `--elevations` on `render_sky.py`, `grade_sky.py`,
 `add_stars.py` or `build_wallpaper.py` to work with a subset without editing the
-config.
+config. An ad-hoc altitude passed to `render_sky.py` with `--elevations` that is
+not in this list uses `sky.sun_azimuth_deg`.
 
 ## `preview`
 
@@ -325,10 +354,21 @@ Only these paths can be swept, because everything else would need scene surgery:
 Every other change needs a config edit and a new run tag. Sweeps render previews
 only; they never write masters.
 
+Sweeps use the azimuth scheduled for `--sweep-elevation`, so a sweep at 20° sees
+the same anti-solar light as the delivered frame. If the sweep axis is
+`sky.sun_azimuth_deg`, the swept value overrides the schedule so azimuth can
+still be explored directly.
+
 ## Coupled settings worth remembering
 
 - **Sun position is a relationship**: `sun_azimuth_deg - heading_deg`. Changing
   both by the same amount changes nothing.
+- **Sun azimuth is per frame**: `sky.sun_azimuth_deg` is the default; an
+  elevation entry's `sun_azimuth_deg` overrides it. The low-altitude and
+  high-altitude frames can therefore use different light directions.
+- **Anti-solar frames are darker**: turning the sun behind the camera removes
+  the aureole but also lowers the frame's luminance. Re-check
+  `preview.exposure_anchors` above 10° if the high-sun frames feel underexposed.
 - **Framing is two numbers**: `frame_bottom_elevation_deg` and `vfov_deg`. The
   top edge is their sum, and the pitch is the bottom plus half the field of view
   (equivalently, halfway between the bottom and top edges).

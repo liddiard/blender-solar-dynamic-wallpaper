@@ -67,13 +67,14 @@ def solar_azimuths(step: int = SOLAR_AZIMUTH_STEP_DEG) -> list[float]:
     """Return a full ring of compass directions, `step` degrees apart.
 
     macOS shows the node whose (altitude, azimuth) is nearest the real sun. The
-    render deliberately holds the sun at one azimuth for the whole day, so a
-    single node per altitude sits far from the real sun's azimuth all day and
-    the nearest node degenerates into "the brightest frame". Publishing every
-    frame at a ring of azimuths takes azimuth out of the distance calculation:
-    whichever direction the sun is in, the closest node is the one at the sun's
-    altitude. Wallpapper deduplicates repeated file names, so the ring costs
-    metadata only - the HEIC still holds one image per altitude.
+    render uses an art-directed sun azimuth rather than tracking the ephemeris,
+    so a single node per altitude would sit far from the real sun's azimuth for
+    most of the day and the nearest node would degenerate into "the brightest
+    frame". Publishing every frame at a ring of azimuths takes azimuth out of
+    the distance calculation: whichever direction the sun is in, the closest
+    node is the one at the sun's altitude. Wallpapper deduplicates repeated
+    file names, so the ring costs metadata only - the HEIC still holds one
+    image per altitude.
     """
     if not 0 < step <= 180 or 360 % step:
         raise ValueError(f"azimuth step must divide 360, got {step}")

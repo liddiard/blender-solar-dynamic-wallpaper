@@ -14,6 +14,7 @@ from __future__ import annotations
 import itertools
 import json
 import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,6 +79,14 @@ class CameraPlan:
         }
 
 
+@dataclass(frozen=True)
+class FramePlan:
+    """A resolved frame: solar elevation and the azimuth used to light it."""
+
+    elevation_deg: float
+    sun_azimuth_deg: float
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
     """Read the JSON config and validate it before anything is rendered."""
     config = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -108,8 +117,13 @@ def validate_config(config: Mapping[str, Any]) -> None:
     if width < 16 or height < 16:
         raise ValueError("wallpaper dimensions must be at least 16x16")
 
-    if not config["elevations_deg"]:
+    plans = frame_plans(config)
+    if not plans:
         raise ValueError("elevations_deg must not be empty")
+    counts = Counter(plan.elevation_deg for plan in plans)
+    duplicates = sorted(value for value, count in counts.items() if count > 1)
+    if duplicates:
+        raise ValueError(f"elevations_deg has duplicate elevations: {duplicates}")
 
     anchors = config["preview"]["exposure_anchors"]
     if len(anchors) < 2:
@@ -169,6 +183,56 @@ def exposure_at(elevation_deg: float, anchors: Sequence[Sequence[float]]) -> flo
     return points[-1][1]
 
 
+def _frame_plan(entry: Any, default_azimuth: float) -> FramePlan:
+    """Parse one `elevations_deg` entry, which may be a number or an object."""
+    if isinstance(entry, Mapping):
+        if "elevation_deg" not in entry:
+            raise ValueError(
+                "elevations_deg object entries need an 'elevation_deg' key"
+            )
+        elevation = float(entry["elevation_deg"])
+        azimuth = float(entry.get("sun_azimuth_deg", default_azimuth))
+    elif isinstance(entry, bool) or not isinstance(entry, (int, float)):
+        raise TypeError(
+            "elevations_deg entries must be numbers or objects with an "
+            f"'elevation_deg' key (got {entry!r})"
+        )
+    else:
+        elevation = float(entry)
+        azimuth = default_azimuth
+
+    if not math.isfinite(elevation) or not math.isfinite(azimuth):
+        raise ValueError(f"elevations_deg entry has a non-finite value: {entry!r}")
+    return FramePlan(elevation_deg=elevation, sun_azimuth_deg=azimuth)
+
+
+def frame_plans(config: Mapping[str, Any]) -> list[FramePlan]:
+    """Resolve `elevations_deg` entries into per-frame render parameters.
+
+    A bare number inherits `sky.sun_azimuth_deg`; an object entry supplies
+    `elevation_deg` and an optional `sun_azimuth_deg`. The object form lets one
+    frame face away from the sun without changing the default for the rest.
+    """
+    default_azimuth = float(config["sky"]["sun_azimuth_deg"])
+    return [_frame_plan(entry, default_azimuth) for entry in config["elevations_deg"]]
+
+
+def frame_plan_for(config: Mapping[str, Any], elevation_deg: float) -> FramePlan:
+    """Resolve one elevation, falling back to the global sun azimuth.
+
+    Used by `--elevations` overrides and sweeps, where the requested altitude
+    may not be in the configured schedule.
+    """
+    elevation = float(elevation_deg)
+    for plan in frame_plans(config):
+        if plan.elevation_deg == elevation:
+            return plan
+    return FramePlan(
+        elevation_deg=elevation,
+        sun_azimuth_deg=float(config["sky"]["sun_azimuth_deg"]),
+    )
+
+
 def frame_name(elevation_deg: float) -> str:
     """Filename stem for a frame, e.g. `sky_e-018.000` (lexically sortable)."""
     return f"sky_e{elevation_deg:+07.3f}"
@@ -199,6 +263,12 @@ def apply_sky(config: Mapping[str, Any], sky: bpy.types.ShaderNodeTexSky) -> Non
     sky.ozone_density = float(settings["ozone_density"])
     sky.ground_albedo = float(settings["ground_albedo"])
     sky.sun_rotation = math.radians(float(settings["sun_azimuth_deg"]))
+
+
+def apply_frame(sky: bpy.types.ShaderNodeTexSky, plan: FramePlan) -> None:
+    """Aim the sky texture's sun at one frame's elevation and azimuth."""
+    sky.sun_elevation = math.radians(plan.elevation_deg)
+    sky.sun_rotation = math.radians(plan.sun_azimuth_deg)
 
 
 def apply_camera(plan: CameraPlan, camera_object: bpy.types.Object) -> None:

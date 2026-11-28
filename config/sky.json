@@ -71,10 +71,10 @@
     0,
     2,
     5,
-    10,
-    20,
-    40,
-    60
+    {"elevation_deg": 10, "sun_azimuth_deg": 180},
+    {"elevation_deg": 20, "sun_azimuth_deg": 180},
+    {"elevation_deg": 40, "sun_azimuth_deg": 180},
+    {"elevation_deg": 60, "sun_azimuth_deg": 180}
   ],
   "preview": {
     "enabled": true,

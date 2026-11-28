@@ -51,7 +51,7 @@ from pipeline import (
     write_json_atomic,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # A ground hemisphere entering frame produces a near-total luminance drop
 # between adjacent rows (~1.0). Sky gradients stay far below this.
@@ -325,7 +325,8 @@ def azimuth_test(
     camera: bpy.types.Object,
     sky: bpy.types.ShaderNodeTexSky,
     config: Mapping[str, Any],
-    plan: sky_scene.CameraPlan,
+    camera_plan: sky_scene.CameraPlan,
+    azimuth_deg: float,
     scratch: Path,
 ) -> dict[str, Any]:
     """Locate the sun disc and confirm the sky node puts it where expected.
@@ -336,15 +337,16 @@ def azimuth_test(
     so the check compares the sky node's azimuth against the same convention the
     camera uses -- the thing that actually determines composition.
 
-    The test camera is re-aimed at the sun rather than left at the composition
-    heading. Composition can put the sun well outside the frame -- any offset
-    beyond half the test field of view (45 degrees) -- where a perspective
-    projection blows up and the disc cannot be measured. Aiming at the sun keeps
-    the disc near the frame centre for any heading; the configured camera is
-    verified separately by `framing_test`.
+    Call once per distinct azimuth in the frame schedule. The test camera is
+    re-aimed at the sun rather than left at the composition heading. Composition
+    can put the sun well outside the frame -- any offset beyond half the test
+    field of view (45 degrees) -- where a perspective projection blows up and
+    the disc cannot be measured. Aiming at the sun keeps the disc near the frame
+    centre for any heading; the configured camera is verified separately by
+    `framing_test`.
     """
-    sun_azimuth = float(config["sky"]["sun_azimuth_deg"])
-    composition_offset = (sun_azimuth - plan.heading_deg + 180.0) % 360.0 - 180.0
+    sun_azimuth = float(azimuth_deg)
+    composition_offset = (sun_azimuth - camera_plan.heading_deg + 180.0) % 360.0 - 180.0
 
     test_plan = sky_scene.CameraPlan(
         heading_deg=sun_azimuth,
@@ -352,9 +354,9 @@ def azimuth_test(
         pitch_deg=AZIMUTH_TEST_ELEVATION_DEG,
         frame_bottom_deg=AZIMUTH_TEST_ELEVATION_DEG - AZIMUTH_TEST_VFOV_DEG / 2.0,
         frame_top_deg=AZIMUTH_TEST_ELEVATION_DEG + AZIMUTH_TEST_VFOV_DEG / 2.0,
-        lens_mm=(plan.sensor_mm / 2.0)
+        lens_mm=(camera_plan.sensor_mm / 2.0)
         / math.tan(math.radians(AZIMUTH_TEST_VFOV_DEG / 2.0)),
-        sensor_mm=plan.sensor_mm,
+        sensor_mm=camera_plan.sensor_mm,
     )
 
     original = {
@@ -363,6 +365,7 @@ def azimuth_test(
         "sun_disc": sky.sun_disc,
         "sun_size": sky.sun_size,
         "sun_elevation": sky.sun_elevation,
+        "sun_rotation": sky.sun_rotation,
         "width": scene.render.resolution_x,
         "height": scene.render.resolution_y,
     }
@@ -372,6 +375,7 @@ def azimuth_test(
         sky.sun_disc = True
         sky.sun_size = math.radians(AZIMUTH_TEST_SUN_SIZE_DEG)
         sky.sun_elevation = math.radians(AZIMUTH_TEST_ELEVATION_DEG)
+        sky.sun_rotation = math.radians(sun_azimuth)
         camera.data.lens = test_plan.lens_mm
         camera.rotation_euler = test_plan.rotation_euler
         # Square test frame: the projection below assumes hfov == vfov.
@@ -391,6 +395,7 @@ def azimuth_test(
         sky.sun_disc = original["sun_disc"]
         sky.sun_size = original["sun_size"]
         sky.sun_elevation = original["sun_elevation"]
+        sky.sun_rotation = original["sun_rotation"]
         scene.render.resolution_x = original["width"]
         scene.render.resolution_y = original["height"]
         bpy.context.view_layer.update()
@@ -416,6 +421,7 @@ def azimuth_test(
 
     return {
         "composition_offset_deg": composition_offset,
+        "sun_azimuth_deg": sun_azimuth,
         "test_camera": {
             "heading_deg": test_plan.heading_deg,
             "elevation_deg": test_plan.pitch_deg,
@@ -444,16 +450,21 @@ def azimuth_test(
 
 
 def describe_look(
-    config: Mapping[str, Any], plan: sky_scene.CameraPlan, suffix: str
+    config: Mapping[str, Any],
+    plan: sky_scene.CameraPlan,
+    frames: Sequence[sky_scene.FramePlan],
+    suffix: str,
 ) -> str:
     """One-line description of the look, printed above a contact sheet."""
     sky = config["sky"]
     preview = config["preview"]
+    azimuths = sorted({frame.sun_azimuth_deg for frame in frames})
+    azimuth_text = "/".join(f"{value:.0f}" for value in azimuths)
     return (
         f"{config['run']['tag']} | {suffix} | "
         f"vfov {plan.vfov_deg:.0f} deg | "
         f"frame {plan.frame_bottom_deg:.1f}-{plan.frame_top_deg:.1f} deg | "
-        f"sun az {float(sky['sun_azimuth_deg']):.0f} deg | "
+        f"sun az {azimuth_text} deg | "
         f"aerosol {float(sky['aerosol_density']):.2f} | "
         f"air {float(sky['air_density']):.2f} | "
         f"ozone {float(sky['ozone_density']):.2f} | "
@@ -520,25 +531,39 @@ def run_batch(
     run_dir: Path,
 ) -> int:
     """Render every configured elevation, previews, sheets and manifest."""
-    plan = sky_scene.plan_camera(config)
+    camera_plan = sky_scene.plan_camera(config)
     scene, camera, sky = sky_scene.build_scene(config)
+
+    plans = (
+        [
+            sky_scene.frame_plan_for(config, elevation)
+            for elevation in parse_elevations(args.elevations)
+        ]
+        if args.elevations
+        else sky_scene.frame_plans(config)
+    )
 
     scratch = run_dir / ".scratch"
     scratch.mkdir(parents=True, exist_ok=True)
 
+    azimuth_checks = [
+        azimuth_test(scene, camera, sky, config, camera_plan, azimuth, scratch)
+        for azimuth in sorted({plan.sun_azimuth_deg for plan in plans})
+    ]
     checks = {
-        "framing": framing_test(scene, camera, plan),
-        "azimuth": azimuth_test(scene, camera, sky, config, plan, scratch),
+        "framing": framing_test(scene, camera, camera_plan),
+        "azimuth": azimuth_checks,
     }
     if not checks["framing"]["passed"]:
         raise RuntimeError(
             "camera framing does not match the configured frame extents: "
             f"{json.dumps(checks['framing']['samples'], indent=2)}"
         )
-    if not checks["azimuth"].get("passed", False):
+    failed_azimuths = [check for check in azimuth_checks if not check["passed"]]
+    if failed_azimuths:
         raise RuntimeError(
             "sun azimuth convention check failed: "
-            f"{json.dumps(checks['azimuth'], indent=2)}"
+            f"{json.dumps(failed_azimuths, indent=2)}"
         )
 
     preview_config = config["preview"]
@@ -548,29 +573,24 @@ def run_batch(
     anchors = preview_config["exposure_anchors"]
     fixed_ev = float(preview_config["fixed_ev"])
 
-    elevations = (
-        parse_elevations(args.elevations)
-        if args.elevations
-        else [float(value) for value in config["elevations_deg"]]
-    )
-
     frames: list[dict[str, Any]] = []
     anchor_entries: list[tuple[str, Path]] = []
     fixed_entries: list[tuple[str, Path]] = []
 
     print(
-        f"rendering {len(elevations)} frames at {width}x{height} "
+        f"rendering {len(plans)} frames at {width}x{height} "
         f"({config['render']['samples']} sample(s), master color space is "
         f"Blender's working space)"
     )
     print(
-        f"{'elev':>7} {'ev':>7} {'mean':>11} {'p99':>11} {'max':>11} "
+        f"{'elev':>7} {'az':>5} {'ev':>7} {'mean':>11} {'p99':>11} {'max':>11} "
         f"{'step':>6} {'sec':>6} {'MB':>7}"
     )
 
-    for elevation in elevations:
+    for frame_plan in plans:
+        elevation = frame_plan.elevation_deg
         name = sky_scene.frame_name(elevation)
-        sky.sun_elevation = math.radians(elevation)
+        sky_scene.apply_frame(sky, frame_plan)
 
         use_exr_output(scene, config)
         exr_path = run_dir / "exr" / f"{name}.exr"
@@ -601,15 +621,30 @@ def run_batch(
             scene.view_settings.exposure = 0.0
 
             anchor_entries.append(
-                (f"{elevation:+.1f} deg   EV {anchor_ev:+.2f}", anchor_preview)
+                (
+                    (
+                        f"{elevation:+.1f} deg  "
+                        f"az {frame_plan.sun_azimuth_deg:.0f}  "
+                        f"EV {anchor_ev:+.2f}"
+                    ),
+                    anchor_preview,
+                )
             )
             fixed_entries.append(
-                (f"{elevation:+.1f} deg   EV {fixed_ev:+.2f}", fixed_preview)
+                (
+                    (
+                        f"{elevation:+.1f} deg  "
+                        f"az {frame_plan.sun_azimuth_deg:.0f}  "
+                        f"EV {fixed_ev:+.2f}"
+                    ),
+                    fixed_preview,
+                )
             )
 
         size_mb = exr_path.stat().st_size / 1e6
         print(
-            f"{elevation:>+7.1f} {anchor_ev:>+7.2f} {stats['mean']:>11.5f} "
+            f"{elevation:>+7.1f} {frame_plan.sun_azimuth_deg:>5.0f} "
+            f"{anchor_ev:>+7.2f} {stats['mean']:>11.5f} "
             f"{stats['p99']:>11.5f} {stats['max']:>11.5f} "
             f"{stats['row_step_max']:>6.3f} {exr_seconds:>6.2f} {size_mb:>7.1f}"
         )
@@ -617,7 +652,7 @@ def run_batch(
         frames.append(
             {
                 "elevation_deg": elevation,
-                "sun_azimuth_deg": float(config["sky"]["sun_azimuth_deg"]),
+                "sun_azimuth_deg": frame_plan.sun_azimuth_deg,
                 "master": str(exr_path.relative_to(run_dir)),
                 "master_bytes": exr_path.stat().st_size,
                 "anchor_preview": (
@@ -640,7 +675,7 @@ def run_batch(
             build_sheet(
                 run_dir / "contact-sheet-anchors.png",
                 anchor_entries,
-                describe_look(config, plan, "anchor exposure"),
+                describe_look(config, camera_plan, plans, "anchor exposure"),
                 columns=4,
             ).relative_to(run_dir)
         )
@@ -648,7 +683,7 @@ def run_batch(
             build_sheet(
                 run_dir / "contact-sheet-fixed.png",
                 fixed_entries,
-                describe_look(config, plan, f"fixed {fixed_ev:+.2f} EV"),
+                describe_look(config, camera_plan, plans, f"fixed {fixed_ev:+.2f} EV"),
                 columns=4,
             ).relative_to(run_dir)
         )
@@ -663,7 +698,7 @@ def run_batch(
             "generator": "scripts/render_sky.py",
         },
         "blender": blender_metadata(),
-        "camera": plan.as_dict(),
+        "camera": camera_plan.as_dict(),
         "checks": checks,
         "config": config,
         "sheets": sheets,
@@ -714,13 +749,14 @@ def run_sweep(
     if len(axes) > 2:
         raise ValueError("sweep supports at most two axes")
 
-    plan = sky_scene.plan_camera(config)
     scene, camera, sky = sky_scene.build_scene(config)
 
     preview_width, preview_height = preview_size(
         config, *sky_scene.wallpaper_size(config)
     )
     elevation = float(args.sweep_elevation)
+    base_frame_plan = sky_scene.frame_plan_for(config, elevation)
+    sweeps_azimuth = any(key == "sky.sun_azimuth_deg" for key, _ in axes)
     use_png_output(scene)
 
     combinations = list(itertools.product(*(values for _, values in axes)))
@@ -736,10 +772,16 @@ def run_sweep(
             section, _, field = key.partition(".")
             config[section][field] = value
 
-        plan = sky_scene.plan_camera(config)
+        frame_plan = sky_scene.frame_plan_for(config, elevation)
+        if sweeps_azimuth:
+            frame_plan = sky_scene.FramePlan(
+                elevation_deg=elevation,
+                sun_azimuth_deg=float(config["sky"]["sun_azimuth_deg"]),
+            )
+        camera_plan = sky_scene.plan_camera(config)
         sky_scene.apply_sky(config, sky)
-        sky_scene.apply_camera(plan, camera)
-        sky.sun_elevation = math.radians(elevation)
+        sky_scene.apply_camera(camera_plan, camera)
+        sky_scene.apply_frame(sky, frame_plan)
 
         exposure = float(
             sky_scene.exposure_at(elevation, config["preview"]["exposure_anchors"])
@@ -758,10 +800,14 @@ def run_sweep(
         entries.append((f"{label}", path))
         print(f"  {label}  ->  {path.name}")
 
+    azimuth_note = (
+        "" if sweeps_azimuth else f"sun az {base_frame_plan.sun_azimuth_deg:.0f} deg | "
+    )
     sheet = build_sheet(
         run_dir / "sweep.png",
         entries,
         f"{config['run']['tag']} | sweep at {elevation:+.1f} deg | "
+        + azimuth_note
         + " | ".join(f"{key} in {values}" for key, values in axes),
         columns=columns,
     )

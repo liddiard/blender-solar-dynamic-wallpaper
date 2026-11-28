@@ -2,7 +2,7 @@
 
 Generates a macOS **solar dynamic wallpaper**, a desktop background that follows the actual sun. It aims to be fairly close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a excessively saturated daytime sky. It's rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-painted gradients.
 
-The result is a fixed-heading, sky-only gradient without ground or a sun disc. There's also warm horizon band that grows and shrinks as the sun moves. A deterministic star field fades in as the sky darkens after sunset. Composition is "art-directed" (constant sun azimuth, not a real ephemeris), so morning and evening share the same sequence.
+The result is a fixed-heading, sky-only gradient without ground or a sun disc. There's also warm horizon band that grows and shrinks as the sun moves. A deterministic star field fades in as the sky darkens after sunset. Composition is "art-directed" (a per-altitude sun azimuth, not a real ephemeris), so morning and evening share the same sequence.
 
 ## Pipeline
 
@@ -63,9 +63,9 @@ Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a sub
 | key                        | meaning                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------ |
 | `wallpaper.width/height`   | exact-fit target, e.g. 2560×1664 (13" Air), 3024×1964 (14" Pro), 3456×2234 (16" Pro) |
-| `sky.*`                    | aerosol / air / ozone density, observer altitude, sun azimuth                        |
+| `sky.*`                    | aerosol / air / ozone density, observer altitude, default sun azimuth                |
 | `camera.*`                 | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
-| `elevations_deg`           | the frames to render and their solar altitudes                                       |
+| `elevations_deg`           | the frames to render, their solar altitudes, and optional per-frame sun azimuths     |
 | `preview.exposure_anchors` | the day→night exposure curve; also what the grade uses                               |
 | `stars.*`                  | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`          | dither amplitude (in 8-bit code steps), grain size, seed                             |
@@ -98,6 +98,7 @@ out/<tag>/
 ## Technical notes
 
 - **Sun and camera convention.** `sun_rotation = R` places the sun at compass azimuth `R`, measured from +Y towards +X; a camera facing heading `H` is `rotation_euler = (90°, 0, −H)`. Both are asserted at render time.
+- **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; an `elevations_deg` entry can override it. The delivered sequence is front-lit through 5° and back-lit from 10°, which keeps the warm low sun and removes the high-sun aureole. The anti-solar sky is darker, so `preview.exposure_anchors` is the place to rebalance the high frames.
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
 - **Exposure is not baked in.** Anchors live under `preview.` and are applied at grade time. They were tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than colour noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
@@ -110,9 +111,10 @@ out/<tag>/
   match would collapse onto the brightest frame. Each frame is therefore
   published at eight compass directions (45° apart). Wallpapper deduplicates
   repeated file names, so the HEIC still holds one image per altitude and only
-  the metadata grows. The nodes are a deliberate fiction: the render keeps the
-  sun at a fixed 25° for composition, and the metadata claims it is wherever
-  the real sun is, which is what makes macOS track altitude alone.
+  the metadata grows. The nodes are a deliberate fiction: the render uses an
+  art-directed azimuth per altitude (front-lit low frames, back-lit frames from
+  10° up), and the metadata claims the sun is wherever the real one is, which is
+  what makes macOS track altitude alone.
 - **No appearance variants.** `wallpapper` resolves the `light`/`dark` indices
   against manifest positions rather than image indices, which only works when
   every image appears once — not the case now. They are optional, and the
