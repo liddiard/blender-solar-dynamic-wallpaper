@@ -5,7 +5,7 @@ Create a sky-gradient macOS solar wallpaper, a desktop background that adapts to
 The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm horizon band that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
 
 Sky color at various sun altitudes:
-![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.png)
+![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.avif)
 
 Nighttime sky detail showing stars (not visible in grid above):
 ![Dark night sky filled with stars](images/sky_e-24.000.avif)
@@ -64,14 +64,14 @@ Useful flags: `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a sub
 
 `config/sky.json` is the single source of truth; each script reads from it. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json` (along with a hash of it, so a run can always be traced back to its inputs).
 
-| key                        | meaning                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------ |
-| `wallpaper.width/height`   | exact-fit target, e.g. 2560×1664 (13" Air), 3024×1964 (14" Pro), 3456×2234 (16" Pro) |
-| `sky.*`                    | base aerosol / air / ozone density, observer altitude, default sun azimuth            |
-| `camera.*`                 | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
-| `sun_positions`            | frames: elevation, exposure, optional azimuth, and per-frame `sky` overrides         |
-| `stars.*`                  | night star count/seed, fade elevations, temperature/brightness model, halo           |
-| `delivery.dither`          | dither amplitude (in 8-bit code steps), grain size, seed                             |
+| key                      | meaning                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `wallpaper.width/height` | exact-fit target, e.g. 2560×1664 (13" Air), 3024×1964 (14" Pro), 3456×2234 (16" Pro) |
+| `sky.*`                  | base aerosol / air / ozone density, observer altitude, default sun azimuth           |
+| `camera.*`               | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
+| `sun_positions`          | frames: elevation, exposure, optional azimuth, and per-frame `sky` overrides         |
+| `stars.*`                | night star count/seed, fade elevations, temperature/brightness model, halo           |
+| `delivery.dither`        | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
 Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
 
