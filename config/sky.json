@@ -51,7 +51,7 @@
     "altitude_m": 0.0,
     "air_density": 1.8,
     "aerosol_density": 0.8,
-    "ozone_density": 0.2,
+    "ozone_density": 0.5,
     "ground_albedo": 0.3,
     "sun_azimuth_deg": 0.0
   },
@@ -94,7 +94,7 @@
       "elevation_deg": 2,
       "exposure_ev": -4.2,
       "sky": {
-        "ozone_density": 0.5
+        "ozone_density": 0.7
       }
     },
     {
