@@ -27,7 +27,7 @@
     "seed": 3,
     "fade": {
       "start_elevation_deg": 0,
-      "full_elevation_deg": -24
+      "full_elevation_deg": -20
     },
     "temperature": {
       "median_k": 6000,
