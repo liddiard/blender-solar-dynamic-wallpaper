@@ -26,7 +26,7 @@
     "count": 3200,
     "seed": 3,
     "fade": {
-      "start_elevation_deg": -4,
+      "start_elevation_deg": 0,
       "full_elevation_deg": -24
     },
     "temperature": {
@@ -49,7 +49,7 @@
     "sun_disc": false,
     "sun_size_deg": 0.545,
     "altitude_m": 0.0,
-    "air_density": 2.0,
+    "air_density": 1.8,
     "aerosol_density": 0.8,
     "ozone_density": 0.2,
     "ground_albedo": 0.3,
@@ -92,67 +92,72 @@
     },
     {
       "elevation_deg": 2,
-      "exposure_ev": -4.24
+      "exposure_ev": -4.2,
+      "sky": {
+        "ozone_density": 0.5
+      }
     },
     {
       "elevation_deg": 4,
-      "exposure_ev": -4.78,
+      "exposure_ev": -4.3,
       "sky": {
-        "ozone_density": 1.0
+        "air_density": 1.5,
+        "ozone_density": 1.5,
+        "aerosol_density": 0.6
       }
     },
     {
       "elevation_deg": 6,
-      "exposure_ev": -4.5,
+      "exposure_ev": -4.0,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 2.0,
+        "ozone_density": 2.5,
         "aerosol_density": 0.2
       }
     },
     {
       "elevation_deg": 12,
-      "exposure_ev": -4.4,
+      "exposure_ev": -3.8,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 3.0,
-        "aerosol_density": 0.06
+        "ozone_density": 4.0,
+        "aerosol_density": 0.15
       }
     },
     {
       "elevation_deg": 18,
-      "exposure_ev": -4.4,
+      "exposure_ev": -3.6,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 3.0,
-        "aerosol_density": 0.05
+        "ozone_density": 6.0,
+        "aerosol_density": 0.12
       }
     },
     {
       "elevation_deg": 24,
-      "exposure_ev": -4.2,
+      "exposure_ev": -3.4,
       "sky": {
         "air_density": 1.0,
-        "ozone_density": 3.5,
-        "aerosol_density": 0.05
+        "ozone_density": 8.0,
+        "aerosol_density": 0.1
       }
     },
     {
       "elevation_deg": 40,
-      "exposure_ev": -4.0,
+      "exposure_ev": -3.4,
       "sky": {
         "air_density": 0.9,
-        "ozone_density": 3.5,
+        "ozone_density": 8.0,
         "aerosol_density": 0.1
       }
     },
     {
       "elevation_deg": 60,
       "azimuth_deg": 0,
-      "exposure_ev": -4.0,
+      "exposure_ev": -3.4,
       "sky": {
         "air_density": 0.8,
-        "ozone_density": 3.5,
+        "ozone_density": 8.0,
         "aerosol_density": 0.1
       }
     }
