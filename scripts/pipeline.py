@@ -44,7 +44,9 @@ def relative_path(path: Path, base: Path) -> str:
 def load_json(path: Path) -> dict[str, Any]:
     """Read a JSON object from disk, failing with a CLI-style error if absent."""
     if not path.exists():
-        raise SystemExit(f"no {path.name} at {path}")
+        raise SystemExit(
+            f"no {path.name} at {path} (paths are resolved from the repository root)"
+        )
     return json.loads(path.read_text(encoding="utf-8"))
 
 

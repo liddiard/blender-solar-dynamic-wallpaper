@@ -2,7 +2,7 @@
 
 Create a macOS sky-gradient solar wallpaper, a desktop background that changes based on the sun position your location. It aims to be reasonably close to photorealistic, as opposed to macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient), which features a starless night sky, somewhat boring sunrises/sunsets, and an excessively saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
 
-The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm-color horizon that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
+The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm-color horizon that changes color as the sun rises/sets. A grade-time solar glow and radiating rays appear when the sun is in or just outside the frame. A star field fades in as the sky darkens after sunset.
 
 Sky color at various sun altitudes:
 ![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.avif)
@@ -12,13 +12,13 @@ Nighttime sky detail showing stars (not visible in grid above):
 
 ## Pipeline
 
-| stage      | tool                            | output                                     |
-| ---------- | ------------------------------- | ------------------------------------------ |
-| 1. render  | Blender 5.3 / Cycles            | 32-bit float OpenEXR masters, scene-linear |
-| 2. grade   | Blender OCIO (AgX → Display P3) | 16-bit RGB PNGs with ICC profile           |
-| 3. stars   | numpy                           | display-space star overlay                 |
-| 4. dither  | numpy                           | dithered PNGs (display space)              |
-| 5. package | `wallpapper`                    | `.heic` with solar metadata                |
+| stage      | tool                                     | output                                     |
+| ---------- | ---------------------------------------- | ------------------------------------------ |
+| 1. render  | Blender 5.3 / Cycles                     | 32-bit float OpenEXR masters, scene-linear |
+| 2. grade   | Blender OCIO (AgX → Display P3), glare   | 16-bit RGB PNGs with ICC profile           |
+| 3. stars   | numpy                                    | display-space star overlay                 |
+| 4. dither  | numpy                                    | dithered PNGs (display space)              |
+| 5. package | `wallpapper`                             | `.heic` with solar metadata                |
 
 Note that each stage is runnable on its own.
 
@@ -40,7 +40,7 @@ I'd recommend replacing `run-01` with a more descriptive name throughout:
 # 1. Render masters + review sheets
 blender -b --factory-startup --python-exit-code 1 -P scripts/render_sky.py -- --tag run-01
 
-# 2. Grade to 16-bit Display P3 PNGs
+# 2. Grade to 16-bit Display P3 PNGs (adds the solar glare when configured)
 blender -b --factory-startup --python-exit-code 1 -P scripts/grade_sky.py -- --run out/run-01
 
 # 3. Composite the night star field
@@ -61,6 +61,10 @@ In Finder, right-click the output .heic file and choose "Set Desktop Picture" to
 Useful flags:
 
 - `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a subset of image frames
+- `--glare-config config/sky.json` on step 2 to re-grade the glare from the live
+  config instead of the run's snapshot, so it can be tuned without re-rendering
+  masters, and `--sheet out/run-01/contact-sheet-glare.png` to write a review
+  sheet of the graded frames (see [Configuration](#configuration))
 - `--sweep sky.aerosol_density=0.4,0.7,1.0 --sweep-elevation=0` to render a parameter grid as previews
 - `--approve --tag <tag>` to record sign-off in a run
 
@@ -75,6 +79,7 @@ Useful flags:
 | `camera.*`               | fixed heading, vertical FOV, and the elevation of the bottom frame edge              |
 | `sun_positions`          | frames: elevation, exposure, optional azimuth, and per-frame `sky` overrides         |
 | `stars.*`                | night star count/seed, fade elevations, temperature/brightness model, halo           |
+| `glare.*`                | solar glow, starburst, long rays and fade rules (grade-time)                          |
 | `delivery.dither`        | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
 Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
@@ -89,12 +94,12 @@ Script #1 under [Usage](#usage) also writes a manifest, per-frame previews, and 
 out/<tag>/
   exr/                     masters, 32-bit float, Blender-native Linear Rec.709
   preview/{anchors,fixed}/ 512 px review PNGs, AgX / Display P3
-  png/                     graded 16-bit Display P3
+  png/                     graded 16-bit Display P3, with the glare when configured
   png-stars/               same, plus the night star layer
   png-dithered/            same, plus dither
   contact-sheet-*.png      labelled grids
   manifest.json            config, checks, per-frame stats
-  grade.json               exposure per frame, PNG facts
+  grade.json               exposure, glare weights, PNG facts
   stars.json               resolved star settings, catalog hash, per-frame fade
   dither.json              amplitude, grain, seed
   *.heic                   the wallpaper
@@ -119,6 +124,8 @@ scripts/
   sky_scene.py       scene + camera math, config validation (Blender)
   render_sky.py      batch renderer, contact sheets, manifest, sweeps
   grade_sky.py       AgX / Display P3 grade to 16-bit PNG (Blender)
+  glare.py           solar glare maths, projection and fade rules (numpy)
+  glare_scene.py     glare compositor node tree and padded canvas (Blender)
   stars.py           deterministic star field model (numpy)
   add_stars.py       post-grade star compositor
   dither_pngs.py     display-space TPDF dither
@@ -145,6 +152,8 @@ out/               generated artefacts (gitignored)
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
 - **Exposure is not baked in.** Per-frame exposure lives in `sun_positions[].exposure_ev` and is applied at grade time. It was tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than color noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
+- **Solar glare is a grade-time composite.** `grade_sky.py` projects the sun through the recorded camera and adds a small Gaussian source at that position, then runs Blender's Glare node on the source alone. The sky itself is never fed to Glare: at and above the horizon it exceeds the highlight threshold almost everywhere, so the whole frame would lift. Only the isolated `Glare` output is added, in scene-linear space before AgX, which keeps the highlight roll-off physical and the core soft. The source's intensity is independent of altitude, so the sun reads brightest relative to the sky near the horizon. Long sun rays are added analytically to the sky in the same pass, because the Glare node's streak filter only reaches about a fifth of the frame; they are an angular pattern with exponential radial falloff, blurred in pixel space so their edges stay gradual, tinted like the source and faded by the same rules. The pass renders on a symmetric padded canvas and crops back with the render border, so a source just outside the frame can still spill in; padding, crop and fade are recorded per frame in `grade.json`.
+- **Glare is tuned by re-grading, not re-rendering.** `--glare-config` reads the `glare` block from the live config (or a standalone block) and composites against existing masters in about two seconds per frame. The render-stage previews and contact sheets deliberately show the base sky.
 - **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the per-frame exposure values do not brighten the stars at −24° relative to −18°.
 - **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright.
 - **The 1 px cores survive the HEIC.** The wallpaper is 10-bit 4:4:4 HEVC; a round trip at quality 70 and 95 preserved the single-pixel cores in testing. The wallpaper still needs to be exact-fit: macOS scaling would blur them.

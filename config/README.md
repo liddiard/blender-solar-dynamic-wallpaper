@@ -7,7 +7,9 @@ documents every key in the config and what changing it actually does.
 The render stage reads `sky.json` directly. Later stages do not: `grade_sky.py`,
 `add_stars.py` and `dither_pngs.py` read the config snapshot embedded in
 `<run>/manifest.json`. Editing `sky.json` after a render therefore has no effect
-on that run — give the new look a new `run.tag` and re-render.
+on that run — give the new look a new `run.tag` and re-render. The one exception
+is `--glare-config` on `grade_sky.py`, an explicit override for tuning the glare
+against existing masters; see the `glare` section.
 
 ## Conventions
 
@@ -37,11 +39,12 @@ on that run — give the new look a new `run.tag` and re-render.
 | `sun_positions` | yes      | `render_sky.py`                 | Frames, exposure, per-frame azimuth and sky overrides |
 | `preview`       | yes      | `render_sky.py`, `grade_sky.py` | Review previews **and the delivered grade**           |
 | `stars`         | no       | `add_stars.py`                  | The post-grade night star overlay                     |
+| `glare`         | no       | `grade_sky.py`                  | Solar glow composited during the grade                |
 | `delivery`      | no       | `dither_pngs.py`                | Final display-space dither                            |
 
 Within a required block, every key is read explicitly except
 `camera.sensor_mm`, which defaults to `36.0`. Omitting a required key raises an
-error before anything is rendered. The optional `stars`, `delivery` and
+error before anything is rendered. The optional `stars`, `glare`, `delivery` and
 `wallpaper` blocks fall back to built-in defaults; see their sections.
 
 ## `run`
@@ -343,6 +346,152 @@ Each star occupies one integer pixel, with the halo spread around it. That is
 deliberate: the 10-bit HEVC round trip preserves the cores when the wallpaper is
 displayed at its exact size.
 
+## `glare`
+
+An optional block read by `grade_sky.py`. It composites a solar glow, a tight
+starburst and long sun rays into the graded frame, in scene-linear space, before
+the AgX / Display P3 transform. Because the glare is added before the tone curve,
+its highlights roll off like the rest of the scene instead of clipping in
+display space.
+
+The block is **off unless it is present and `enabled`**: runs whose manifest
+predates this feature keep grading exactly as they did. When enabled, the grade
+adds light to the sky; it never adds the sun disc, and no hard-edged disc is
+drawn. The visible core is just the brightest part of the glow.
+
+| Option    | Current | Meaning                                                       |
+| --------- | ------- | ------------------------------------------------------------- |
+| `enabled` | `true`  | Whether `grade_sky.py` composites the glare.                  |
+
+### `glare.source`
+
+The glare reads a synthetic light source rather than the rendered sky. At and
+above the horizon the sky itself exceeds Blender's default highlight threshold
+almost everywhere, so feeding it to the Glare node would lift the whole frame.
+Instead a small Gaussian is placed at the sun's projected position.
+
+| Option      | Current             | Meaning                                                                                                                                     |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sigma_deg` | `0.7`               | Standard deviation of the source in degrees. It sets the size of the soft core; roughly 0.5-1.0° reads as a hazy sun, well under 5°.       |
+| `intensity` | `4.0`               | Peak scene-linear radiance of the source. Raise it to make every glare layer brighter; the per-frame exposure still applies on top.        |
+| `tint`      | `[1.0, 0.97, 0.92]` | Linear RGB tint of the source, which also tints the glow. Near-neutral values keep the sun white-warm.                                      |
+
+The source is a smooth Gaussian with no edge, so it cannot produce a hard disc.
+`intensity` and the two strengths below are multiplicative: with the glare node's
+`Strength` capped at 1.0, use `intensity` when you need more light than the
+strength alone can give.
+
+### `glare.fog`
+
+The broad soft glow, from Blender's Fog Glow model.
+
+| Option       | Current | Meaning                                                                                                                       |
+| ------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `strength`   | `0.6`   | How much of the glow is added, in `0..1`. `0` disables this layer.                                                             |
+| `size`       | `0.6`   | Relative spread, in `0.01..1`. Larger values spread the halo further across the frame; `1` covers the whole image.             |
+| `threshold`  | `0.2`   | Scene-linear brightness below which the source contributes nothing. Must be under `source.intensity` to be visible.            |
+| `smoothness` | `0.15`  | Width of the transition at the threshold, in `0..1`. Higher values soften the extraction edge.                                |
+
+### `glare.streaks`
+
+The tight starburst. Blender's Streaks glare is directional but short by
+construction — its reach is capped at about a fifth of the frame — so it reads as
+spikes around the core rather than rays across the sky. Use `glare.rays` for the
+long beams.
+
+| Option             | Current | Meaning                                                                                                                        |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `strength`         | `0.2`   | How much of the streak layer is added, in `0..1`. `0` disables this layer.                                                     |
+| `count`            | `4`     | Number of evenly spaced rays, in `1..16`.                                                                                      |
+| `angle_deg`        | `0.0`   | Direction of the first ray, in degrees from horizontal.                                                                        |
+| `iterations`       | `5`     | Ray length and quality, in `2..5`. Each step roughly quadruples the reach, so `5` is much longer than `4`.                    |
+| `fade`             | `0.9`   | Falloff along each ray, in `0.75..1`. Higher values keep the ends of the rays brighter.                                        |
+| `color_modulation` | `0.1`   | Per-channel dispersion along the rays, in `0..1`. `0` is neutral white; higher values warm or cool the ray ends.               |
+
+### `glare.rays`
+
+The long beams. These are computed analytically and added to the sky in
+scene-linear space, so they are not limited by the glare node's filter reach and
+can cross most of the frame. The pattern is `count` beams around the sun, each
+fading exponentially with distance and modulated in brightness so the result is
+not a perfect pinwheel. The finished profile is blurred by `softness` so the beam
+edges and their convergence at the sun stay gradual.
+
+| Option         | Current | Meaning                                                                                                                                          |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `strength`     | `0.6`   | Peak scene-linear addition at the base of the beams, in `0..10`. This is the main visibility knob; `0` disables the layer.                       |
+| `count`        | `12`    | Number of beams around the full circle, in `2..64`.                                                                                              |
+| `rotation_deg` | `0.0`   | Rotation of the whole pattern, in degrees.                                                                                                       |
+| `sharpness`    | `25.0`  | Angular tightness of each beam, in `1..200`. Higher values make narrower beams and more empty sky between them.                                  |
+| `length`       | `0.5`   | Distance over which a beam decays to 37% of its peak, as a fraction of the frame height. Raise it for rays that reach the frame edges.           |
+| `inner`        | `0.03`  | Radius around the sun where the beams fade in, as a fraction of the frame height. Keeps the pattern from spiking at the core.                    |
+| `variation`    | `0.45`  | Per-beam brightness variation, in `0..1`. `0` is an even starburst; higher values make some beams much fainter than others.                       |
+| `softness`     | `0.008` | Blur radius as a fraction of the frame height, in `0..0.1`. Softens the beam edges and their convergence at the sun; brightness is renormalised, so raising it blurs the rays without fading them. |
+
+The beams are added before the AgX transform, so they roll off with the rest of
+the sky instead of clipping. They are also multiplied by the same elevation and
+off-frame fade as the rest of the glare.
+
+If the rays are too faint raise `strength`; if they stop short raise `length`;
+if the pattern looks too geometric raise `variation` and lower `sharpness` for
+softer, wider beams. `sharpness` alone still leaves hard edges where the beams
+converge at the sun, because they are only a few pixels apart there; raise
+`softness` when they read as sharp spikes.
+
+### `glare.fade`
+
+Two independent fades control when the glare is allowed to appear.
+
+| Option                      | Current | Meaning                                                                                                                                      |
+| --------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_elevation_deg`       | `-1.0`  | At or below this solar elevation the glare is off; the sun has set.                                                                          |
+| `full_elevation_deg`        | `0.0`   | At or above this elevation the glare is at full strength. Must be above `start_elevation_deg`; a smoothstep joins the two.                   |
+| `off_frame_margin`          | `0.06`  | Distance beyond the frame edge, as a fraction of the frame height, at which the glare has faded to nothing. Set to `0` to stop it at the edge. |
+
+The frame fade starts at the edge, so a sun a little outside the frame keeps
+most of its glow: at `0°` the sun sits about 2% of a frame height below the
+bottom edge and keeps roughly three quarters of the effect, which is what makes
+the sunset frames glow from just under the horizon.
+
+### Tuning the glare
+
+The glare is composited during the grade, so it can be tuned without rendering
+new masters. Grading is about two seconds per frame, so a full sequence takes
+well under a minute. `--run` is resolved from the repository root: it is
+`out/run-01`, not `run-01`.
+
+```bash
+# Re-grade with the glare block from the live config, plus a review sheet
+blender -b --factory-startup --python-exit-code 1 -P scripts/grade_sky.py -- \
+  --run out/run-01 --glare-config config/sky.json --force \
+  --sheet out/run-01/contact-sheet-glare.png
+```
+
+`--glare-config` accepts either a full config or a JSON file holding just a
+`glare` block, and enables the effect unless the block says `"enabled": false`.
+`--sheet` writes the same labelled grid used elsewhere in the review loop, from
+the graded frames, with each frame's glare weight in the label.
+
+The delivered wallpaper is built from the later stages, so a re-grade only
+reaches the `.heic` after they are refreshed:
+
+```bash
+uv run python scripts/add_stars.py --run out/run-01 --force
+uv run python scripts/dither_pngs.py --run out/run-01
+uv run python scripts/build_wallpaper.py --run out/run-01 --output out/run-01/wallpaper.heic
+```
+
+Keep each look in its own run directory (copy `manifest.json` and point an `exr/`
+symlink at the masters) so reviews are not overwritten. The render stage's own
+previews and contact sheets show the base sky, not the glare, because the glare
+is a grade-time effect; use `--sheet` instead.
+
+The glare runs before `add_stars.py` and `dither_pngs.py`, so the star field and
+the display-space dither land on top of it. The dither is monochrome and much
+finer than the glow, so it does not blur or recolor the effect; the faintest ray
+ends sit close to the dither and HEIC noise floor, which is why very low streak
+strengths may read as texture rather than distinct rays.
+
 ## `delivery`
 
 An optional block read by `dither_pngs.py`. The dither settings live under
@@ -384,7 +533,9 @@ Only these paths can be swept, because everything else would need scene surgery:
   `camera.frame_bottom_elevation_deg`
 
 Every other change needs a config edit and a new run tag. Sweeps render previews
-only; they never write masters.
+only; they never write masters. The one exception is the `glare` block, which is
+grade-time: edit it and re-grade with `--glare-config` instead (see
+[Tuning the glare](#tuning-the-glare)).
 
 Sweeps use the azimuth scheduled for `--sweep-elevation`, so a sweep at 20° sees
 the same anti-solar light as the delivered frame. If the sweep axis is

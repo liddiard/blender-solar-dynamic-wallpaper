@@ -22,6 +22,7 @@ from typing import Any
 
 import bpy
 
+import glare
 import stars
 
 REQUIRED_KEYS: tuple[str, ...] = (
@@ -147,6 +148,8 @@ def validate_config(config: Mapping[str, Any]) -> None:
 
     if "stars" in config:
         stars.validate_settings(stars.resolve_settings(config))
+    if "glare" in config:
+        glare.validate_settings(glare.resolve_settings(config))
 
 
 def plan_camera(config: Mapping[str, Any]) -> CameraPlan:
