@@ -48,7 +48,12 @@ MIN_FRAME_BOTTOM_DEG = 0.5
 
 @dataclass(frozen=True)
 class CameraPlan:
-    """Camera geometry derived from the `camera` config block."""
+    """Camera geometry: a fixed pitch/lens, yawed to the sun's azimuth.
+
+    The yaw is not an independent composition control. It is locked to the sun
+    so the sun stays horizontally centred at every elevation; only the pitch and
+    field of view are art-directed.
+    """
 
     heading_deg: float
     vfov_deg: float
@@ -65,7 +70,9 @@ class CameraPlan:
         Blender's camera looks down its local -Z axis. Rotating +90 degrees about
         X points it at +Y; the trailing Z rotation then swings it towards +X for
         positive headings, which is the same azimuth convention as the sky
-        texture's `sun_rotation` (measured from +Y towards +X).
+        texture's `sun_rotation` (measured from +Y towards +X). Because the
+        heading is the sun azimuth, the sun sits on the camera's vertical centre
+        plane and therefore at the horizontal centre of the frame.
         """
         return (
             math.radians(90.0 + self.pitch_deg),
