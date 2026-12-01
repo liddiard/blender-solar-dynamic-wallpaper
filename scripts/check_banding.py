@@ -23,9 +23,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import wallpapper
-from pipeline import SCRIPTS_DIR, load_json, repo_path
-
-DECODER = SCRIPTS_DIR / "decode_heic_items.swift"
+from heic_items import decode_heic_items
+from pipeline import load_json, repo_path
 
 # A smooth 8-bit gradient without dither changes value once every ~20 rows, so
 # only ~5% of adjacent rows differ. Dither breaks those hard edges into noisy
@@ -55,19 +54,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="how many vertical sample columns per frame (default 3)",
     )
     return parser.parse_args(argv)
-
-
-def decode_items(heic: Path, directory: Path) -> int:
-    """Decode every HEIC item to PNG with ImageIO; return the item count."""
-    result = subprocess.run(
-        ["swift", str(DECODER), str(heic), str(directory)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise SystemExit(f"ImageIO decode failed:\n{result.stdout}{result.stderr}")
-    return int(result.stdout.strip() or 0)
 
 
 def read_column(path: Path, x: int, height: int) -> list[int]:
@@ -130,8 +116,8 @@ def main(argv: Sequence[str]) -> int:
     index_by_altitude = {round(node["altitude"], 2): node["index"] for node in nodes}
 
     with tempfile.TemporaryDirectory() as scratch:
-        count = decode_items(heic, Path(scratch))
-        if count < 1:
+        items = decode_heic_items(heic, Path(scratch))
+        if not items:
             raise SystemExit("no images decoded")
         sample_columns = [
             round(width * (0.25 + 0.25 * step)) for step in range(args.columns)

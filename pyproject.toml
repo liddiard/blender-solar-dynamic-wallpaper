@@ -28,4 +28,23 @@ line-length = 88
 extend-select = ["E402"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["color", "pipeline", "png_io", "png_util", "sky_scene", "stars", "wallpapper"]
+known-first-party = [
+    "add_stars",
+    "build_wallpaper",
+    "check_banding",
+    "color",
+    "dither_pngs",
+    "grade_sky",
+    "heic_items",
+    "manifests",
+    "pipeline",
+    "png_checks",
+    "png_io",
+    "png_util",
+    "render_sky",
+    "sky_plan",
+    "sky_scene",
+    "stars",
+    "tests",
+    "wallpapper",
+]

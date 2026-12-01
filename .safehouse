@@ -1,0 +1,5 @@
+add-dirs-ro=/Applications/Blender.app
+enable=gpu
+enable=xcode
+append-profile=.safehouse-media.sb
+

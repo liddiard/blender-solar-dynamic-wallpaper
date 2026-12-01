@@ -41,6 +41,7 @@ from mathutils import Vector
 # sibling modules below are not importable until it is.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import sky_plan
 import sky_scene
 from color import LUMA_WEIGHTS
 from pipeline import (
@@ -256,7 +257,7 @@ def suggested_ev_for_midgrey(mean_luma: float, target: float = 0.18) -> float | 
 
 
 def framing_test(
-    scene: bpy.types.Scene, camera: bpy.types.Object, plan: sky_scene.CameraPlan
+    scene: bpy.types.Scene, camera: bpy.types.Object, plan: sky_plan.CameraPlan
 ) -> dict[str, Any]:
     """Project the frame edges back through the camera to verify the lens math."""
     samples = {
@@ -266,7 +267,7 @@ def framing_test(
     }
     results: dict[str, Any] = {}
     for name, (elevation, expected_y) in samples.items():
-        direction = sky_scene.direction_vector(plan.heading_deg, elevation)
+        direction = sky_plan.direction_vector(plan.heading_deg, elevation)
         view = world_to_camera_view(scene, camera, Vector(direction) * 1000.0)
         results[name] = {
             "elevation_deg": elevation,
@@ -325,7 +326,7 @@ def azimuth_test(
     camera: bpy.types.Object,
     sky: bpy.types.ShaderNodeTexSky,
     config: Mapping[str, Any],
-    camera_plan: sky_scene.CameraPlan,
+    camera_plan: sky_plan.CameraPlan,
     azimuth_deg: float,
     scratch: Path,
 ) -> dict[str, Any]:
@@ -348,7 +349,7 @@ def azimuth_test(
     sun_azimuth = float(azimuth_deg)
     composition_offset = (sun_azimuth - camera_plan.heading_deg + 180.0) % 360.0 - 180.0
 
-    test_plan = sky_scene.CameraPlan(
+    test_plan = sky_plan.CameraPlan(
         heading_deg=sun_azimuth,
         vfov_deg=AZIMUTH_TEST_VFOV_DEG,
         pitch_deg=AZIMUTH_TEST_ELEVATION_DEG,
@@ -383,7 +384,7 @@ def azimuth_test(
         scene.render.resolution_y = AZIMUTH_TEST_SIZE
         bpy.context.view_layer.update()
 
-        direction = sky_scene.direction_vector(sun_azimuth, AZIMUTH_TEST_ELEVATION_DEG)
+        direction = sky_plan.direction_vector(sun_azimuth, AZIMUTH_TEST_ELEVATION_DEG)
         predicted = world_to_camera_view(scene, camera, Vector(direction) * 1000.0)
         use_exr_output(scene, config)
         render_still(scene, path, AZIMUTH_TEST_SIZE, AZIMUTH_TEST_SIZE, 0.0)
@@ -451,8 +452,8 @@ def azimuth_test(
 
 def describe_look(
     config: Mapping[str, Any],
-    plan: sky_scene.CameraPlan,
-    frames: Sequence[sky_scene.FramePlan],
+    plan: sky_plan.CameraPlan,
+    frames: Sequence[sky_plan.FramePlan],
     suffix: str,
 ) -> str:
     """One-line description of the look, printed above a contact sheet."""
@@ -531,27 +532,28 @@ def blender_metadata() -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def run_batch(
-    args: argparse.Namespace,
-    config: dict[str, Any],
-    run_dir: Path,
-) -> int:
-    """Render every configured elevation, previews, sheets and manifest."""
-    camera_plan = sky_scene.plan_camera(config)
-    scene, camera, sky = sky_scene.build_scene(config)
-
-    plans = (
-        [
-            sky_scene.frame_plan_for(config, elevation)
-            for elevation in parse_elevations(args.elevations)
+def resolve_plans(
+    config: Mapping[str, Any], elevations: str | None
+) -> list[sky_plan.FramePlan]:
+    """Resolve the configured schedule or an ad-hoc `--elevations` subset."""
+    if elevations:
+        return [
+            sky_plan.frame_plan_for(config, elevation)
+            for elevation in parse_elevations(elevations)
         ]
-        if args.elevations
-        else sky_scene.frame_plans(config)
-    )
+    return sky_plan.frame_plans(config)
 
-    scratch = run_dir / ".scratch"
-    scratch.mkdir(parents=True, exist_ok=True)
 
+def run_scene_checks(
+    scene: bpy.types.Scene,
+    camera: bpy.types.Object,
+    sky: bpy.types.ShaderNodeTexSky,
+    config: Mapping[str, Any],
+    camera_plan: sky_plan.CameraPlan,
+    plans: Sequence[sky_plan.FramePlan],
+    scratch: Path,
+) -> dict[str, Any]:
+    """Run the framing and per-azimuth convention checks."""
     azimuth_checks = [
         azimuth_test(scene, camera, sky, config, camera_plan, azimuth, scratch)
         for azimuth in sorted({plan.sun_azimuth_deg for plan in plans})
@@ -571,10 +573,77 @@ def run_batch(
             "sun azimuth convention check failed: "
             f"{json.dumps(failed_azimuths, indent=2)}"
         )
+    return checks
+
+
+def render_preview_pair(
+    scene: bpy.types.Scene,
+    run_dir: Path,
+    name: str,
+    width: int,
+    height: int,
+    exposure_ev: float,
+    fixed_ev: float,
+) -> tuple[Path, Path]:
+    """Render the per-frame anchor and fixed-exposure review previews."""
+    use_png_output(scene)
+    anchor = run_dir / "preview" / "anchors" / f"{name}.png"
+    render_still(scene, anchor, width, height, exposure_ev)
+    fixed = run_dir / "preview" / "fixed" / f"{name}.png"
+    render_still(scene, fixed, width, height, fixed_ev)
+    scene.view_settings.exposure = 0.0
+    return anchor, fixed
+
+
+def build_manifest(
+    args: argparse.Namespace,
+    config: dict[str, Any],
+    camera_plan: sky_plan.CameraPlan,
+    checks: dict[str, Any],
+    frames: Sequence[dict[str, Any]],
+    sheets: Mapping[str, str],
+) -> dict[str, Any]:
+    """Assemble the run manifest from the rendered frames and checks."""
+    return {
+        "schema": SCHEMA_VERSION,
+        "run": {
+            "tag": config["run"]["tag"],
+            "created_at": utc_now(),
+            "config_path": str(repo_path(args.config)),
+            "config_hash": config_digest(config),
+            "generator": "scripts/render_sky.py",
+        },
+        "blender": blender_metadata(),
+        "camera": camera_plan.as_dict(),
+        "checks": checks,
+        "config": config,
+        "sheets": dict(sheets),
+        "frames": list(frames),
+        "totals": {
+            "frames": len(frames),
+            "master_bytes": sum(frame["master_bytes"] for frame in frames),
+            "render_seconds": sum(frame["render_seconds"] for frame in frames),
+        },
+    }
+
+
+def run_batch(
+    args: argparse.Namespace,
+    config: dict[str, Any],
+    run_dir: Path,
+) -> int:
+    """Render every configured elevation, previews, sheets and manifest."""
+    camera_plan = sky_plan.plan_camera(config)
+    scene, camera, sky = sky_scene.build_scene(config)
+    plans = resolve_plans(config, args.elevations)
+
+    scratch = run_dir / ".scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    checks = run_scene_checks(scene, camera, sky, config, camera_plan, plans, scratch)
 
     preview_config = config["preview"]
     previews_enabled = bool(preview_config["enabled"]) and not args.no_previews
-    width, height = sky_scene.wallpaper_size(config)
+    width, height = sky_plan.wallpaper_size(config)
     preview_width, preview_height = preview_size(config, width, height)
     fixed_ev = float(preview_config["fixed_ev"])
 
@@ -594,7 +663,7 @@ def run_batch(
 
     for frame_plan in plans:
         elevation = frame_plan.elevation_deg
-        name = sky_scene.frame_name(elevation)
+        name = sky_plan.frame_name(elevation)
         sky_scene.apply_frame(sky, frame_plan)
 
         use_exr_output(scene, config)
@@ -616,14 +685,15 @@ def run_batch(
         fixed_preview: Path | None = None
 
         if previews_enabled:
-            use_png_output(scene)
-            anchor_preview = run_dir / "preview" / "anchors" / f"{name}.png"
-            render_still(
-                scene, anchor_preview, preview_width, preview_height, exposure_ev
+            anchor_preview, fixed_preview = render_preview_pair(
+                scene,
+                run_dir,
+                name,
+                preview_width,
+                preview_height,
+                exposure_ev,
+                fixed_ev,
             )
-            fixed_preview = run_dir / "preview" / "fixed" / f"{name}.png"
-            render_still(scene, fixed_preview, preview_width, preview_height, fixed_ev)
-            scene.view_settings.exposure = 0.0
 
             anchor_entries.append(
                 (
@@ -694,27 +764,7 @@ def run_batch(
             ).relative_to(run_dir)
         )
 
-    manifest = {
-        "schema": SCHEMA_VERSION,
-        "run": {
-            "tag": config["run"]["tag"],
-            "created_at": utc_now(),
-            "config_path": str(repo_path(args.config)),
-            "config_hash": config_digest(config),
-            "generator": "scripts/render_sky.py",
-        },
-        "blender": blender_metadata(),
-        "camera": camera_plan.as_dict(),
-        "checks": checks,
-        "config": config,
-        "sheets": sheets,
-        "frames": frames,
-        "totals": {
-            "frames": len(frames),
-            "master_bytes": sum(frame["master_bytes"] for frame in frames),
-            "render_seconds": sum(frame["render_seconds"] for frame in frames),
-        },
-    }
+    manifest = build_manifest(args, config, camera_plan, checks, frames, sheets)
     write_json_atomic(run_dir / "manifest.json", manifest)
     shutil.rmtree(scratch, ignore_errors=True)
 
@@ -733,14 +783,10 @@ def run_batch(
     return 0
 
 
-def run_sweep(
-    args: argparse.Namespace,
-    config: dict[str, Any],
-    run_dir: Path,
-) -> int:
-    """Render a one- or two-axis parameter grid as previews only."""
+def parse_sweep_axes(specs: Sequence[str]) -> list[tuple[str, list[Any]]]:
+    """Parse one- or two-axis `key=v1,v2` sweep arguments."""
     axes: list[tuple[str, list[Any]]] = []
-    for spec in args.sweep:
+    for spec in specs:
         key, _, raw = spec.partition("=")
         key = key.strip()
         if key not in SWEEP_PATHS:
@@ -754,14 +800,50 @@ def run_sweep(
         axes.append((key, values))
     if len(axes) > 2:
         raise ValueError("sweep supports at most two axes")
+    return axes
+
+
+def apply_sweep_values(
+    config: dict[str, Any],
+    axes: Sequence[tuple[str, list[Any]]],
+    combination: Sequence[Any],
+) -> None:
+    """Write one combination of sweep values back into the live config."""
+    for (key, _), value in zip(axes, combination):
+        section, _, field = key.partition(".")
+        config[section][field] = value
+
+
+def sweep_cell_text(
+    axes: Sequence[tuple[str, list[Any]]],
+    combination: Sequence[Any],
+) -> tuple[str, str]:
+    """Return the contact-sheet label and filesystem-safe slug for one cell."""
+    label = "  ".join(
+        f"{key.split('.')[-1]} {value}" for (key, _), value in zip(axes, combination)
+    )
+    # Filenames stay ASCII and filesystem-safe; the sheet carries the label.
+    slug = "_".join(
+        f"{key.split('.')[-1]}-{value}" for (key, _), value in zip(axes, combination)
+    ).replace(" ", "")
+    return label, slug
+
+
+def run_sweep(
+    args: argparse.Namespace,
+    config: dict[str, Any],
+    run_dir: Path,
+) -> int:
+    """Render a one- or two-axis parameter grid as previews only."""
+    axes = parse_sweep_axes(args.sweep)
 
     scene, camera, sky = sky_scene.build_scene(config)
 
     preview_width, preview_height = preview_size(
-        config, *sky_scene.wallpaper_size(config)
+        config, *sky_plan.wallpaper_size(config)
     )
     elevation = float(args.sweep_elevation)
-    base_frame_plan = sky_scene.frame_plan_for(config, elevation)
+    base_frame_plan = sky_plan.frame_plan_for(config, elevation)
     sweeps_azimuth = any(key == "sky.sun_azimuth_deg" for key, _ in axes)
     use_png_output(scene)
 
@@ -774,21 +856,19 @@ def run_sweep(
     entries: list[tuple[str, Path]] = []
     print(f"sweep at {elevation:+.1f} deg: {len(combinations)} cells")
     for index, combination in enumerate(combinations):
-        for (key, _), value in zip(axes, combination):
-            section, _, field = key.partition(".")
-            config[section][field] = value
+        apply_sweep_values(config, axes, combination)
 
-        frame_plan = sky_scene.frame_plan_for(config, elevation)
+        frame_plan = sky_plan.frame_plan_for(config, elevation)
         if sweeps_azimuth:
             azimuth = float(config["sky"]["sun_azimuth_deg"])
-            frame_plan = sky_scene.FramePlan(
+            frame_plan = sky_plan.FramePlan(
                 elevation_deg=elevation,
                 sun_azimuth_deg=azimuth,
                 exposure_ev=frame_plan.exposure_ev,
                 sky_overrides=frame_plan.sky_overrides,
                 sky={**frame_plan.sky, "sun_azimuth_deg": azimuth},
             )
-        camera_plan = sky_scene.plan_camera(config)
+        camera_plan = sky_plan.plan_camera(config)
         sky_scene.apply_camera(camera_plan, camera)
         sky_scene.apply_frame(sky, frame_plan)
 
@@ -805,15 +885,7 @@ def run_sweep(
             sky.sun_rotation = math.radians(frame_plan.sun_azimuth_deg)
 
         exposure = frame_plan.exposure_ev
-        label = "  ".join(
-            f"{key.split('.')[-1]} {value}"
-            for (key, _), value in zip(axes, combination)
-        )
-        # Filenames stay ASCII and filesystem-safe; the sheet carries the label.
-        slug = "_".join(
-            f"{key.split('.')[-1]}-{value}"
-            for (key, _), value in zip(axes, combination)
-        ).replace(" ", "")
+        label, slug = sweep_cell_text(axes, combination)
         path = sweep_dir / f"{index:02d}_{slug}.png"
         render_still(scene, path, preview_width, preview_height, exposure)
         entries.append((f"{label}", path))
@@ -855,7 +927,7 @@ def main() -> int:
     """Dispatch to approval, sweep or full batch."""
     args = parse_args(script_argv())
     config_path = repo_path(args.config)
-    config = sky_scene.load_config(config_path)
+    config = sky_plan.load_config(config_path)
 
     if args.tag:
         config["run"]["tag"] = args.tag

@@ -34,10 +34,18 @@ class Metadata(TypedDict):
     appearance: dict[str, int]
 
 
-def encode(manifest: Path, output: Path) -> str:
-    """Encode `manifest` into `output`, returning wallpapper's stdout."""
+def encode(manifest: Path, output: Path, quality: float = 1.0) -> str:
+    """Encode `manifest` into `output`, returning wallpapper's stdout.
+
+    `quality` is wallpapper's `-q` value in (0, 1]. The default 1.0 keeps the
+    original command line; lower values use the more widely supported 4:2:0
+    profile instead of 4:4:4 on machines that cannot encode the latter.
+    """
+    command = ["wallpapper", "-i", manifest.name, "-o", str(output)]
+    if quality != 1.0:
+        command += ["-q", str(quality)]
     result = subprocess.run(
-        ["wallpapper", "-i", manifest.name, "-o", str(output)],
+        command,
         cwd=manifest.parent,
         # Inspected below so the failure carries wallpapper's own diagnostics.
         check=False,
@@ -51,18 +59,12 @@ def encode(manifest: Path, output: Path) -> str:
     return result.stdout
 
 
-def read_metadata(heic: Path) -> Metadata:
-    """Parse the solar and appearance blocks wallpapper wrote into `heic`."""
-    result = subprocess.run(
-        ["wallpapper", "-e", str(heic)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+def parse_metadata(text: str) -> Metadata:
+    """Parse the solar and appearance blocks from wallpapper's `-e` output."""
     solar: list[SolarNode] = []
     appearance: dict[str, int] = {}
     in_solar = False
-    for line in f"{result.stdout}\n{result.stderr}".splitlines():
+    for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith("["):
             in_solar = stripped == "[SOLAR]"
@@ -81,3 +83,14 @@ def read_metadata(heic: Path) -> Metadata:
         if appearance_match:
             appearance[appearance_match.group(2)] = int(appearance_match.group(1))
     return {"solar": solar, "appearance": appearance}
+
+
+def read_metadata(heic: Path) -> Metadata:
+    """Parse the solar and appearance blocks wallpapper wrote into `heic`."""
+    result = subprocess.run(
+        ["wallpapper", "-e", str(heic)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return parse_metadata(f"{result.stdout}\n{result.stderr}")

@@ -61,6 +61,7 @@ In Finder, right-click the output .heic file and choose "Set Desktop Picture" to
 Useful flags:
 
 - `--elevations=+20,0,-18` on steps 1, 2, 3 and 5 to work with a subset of image frames
+- `--quality=0.99` on step 5 to use HEVC 4:2:0 when the machine's encoder lacks the 4:4:4 profile (the default is 1.0)
 - `--sweep sky.aerosol_density=0.4,0.7,1.0 --sweep-elevation=0` to render a parameter grid as previews
 - `--approve --tag <tag>` to record sign-off in a run
 
@@ -107,8 +108,22 @@ out/<tag>/
 Formatting and linting use [Ruff](https://docs.astral.sh/ruff/) through uv:
 
 ```bash
-uv run ruff format scripts
-uv run ruff check scripts
+uv run ruff format scripts tests
+uv run ruff check scripts tests
+```
+
+The regression suite uses the standard library's `unittest` and needs no
+Blender installation for the unit tests:
+
+```bash
+uv run python -m unittest discover -s tests -t .
+```
+
+An opt-in end-to-end test runs the full pipeline at 128×128. It needs Blender,
+ImageMagick, wallpapper, Swift and the macOS Display P3 profile:
+
+```bash
+SOLAR_INTEGRATION=1 uv run python -m unittest tests.test_integration -v
 ```
 
 ## File structure
@@ -116,7 +131,8 @@ uv run ruff check scripts
 ```
 config/            sky.json (the only config)
 scripts/
-  sky_scene.py       scene + camera math, config validation (Blender)
+  sky_plan.py        pure config validation, frame planning and camera math
+  sky_scene.py       Blender scene construction and camera application
   render_sky.py      batch renderer, contact sheets, manifest, sweeps
   grade_sky.py       AgX / Display P3 grade to 16-bit PNG (Blender)
   stars.py           deterministic star field model (numpy)
@@ -124,6 +140,9 @@ scripts/
   dither_pngs.py     display-space TPDF dither
   build_wallpaper.py wallpapper packaging + HEIC verification
   check_banding.py   per-frame banding statistics from a finished HEIC
+  manifests.py       typed run/grade handoffs and PNG source selection
+  png_checks.py      shared PNG handoff validation
+  heic_items.py      ImageIO HEIC item decoder wrapper
   png_io.py          shared 16-bit PNG read/write
   png_util.py        PNG header parsing shared by the above
   pipeline.py        shared CLI, path and JSON helpers
@@ -131,6 +150,7 @@ scripts/
   wallpapper.py      wallpapper CLI wrapper and HEIC metadata parser
   contact_sheet.sh   labelled contact sheets with P3 tagging
   decode_heic_items.swift  ImageIO item decoder for verification
+tests/             unit tests plus the opt-in end-to-end integration test
 pyproject.toml     Python dependencies (numpy) and dev tooling (ruff)
 uv.lock            locked dependency versions
 .python-version    interpreter for `uv run` (3.13, matching Blender 5.3)
@@ -140,12 +160,12 @@ out/               generated artefacts (gitignored)
 ## Technical notes
 
 - **Sun and camera convention.** `sun_rotation = R` places the sun at compass azimuth `R`, measured from +Y towards +X; a camera facing heading `H` is `rotation_euler = (90°, 0, −H)`. Both are asserted at render time.
-- **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; a `sun_positions` entry's `azimuth_deg` can override it. The delivered sequence is front-lit through 5° and back-lit from 10°, which keeps the warm low sun and removes the high-sun aureole. The anti-solar sky is darker, so `sun_positions[].exposure_ev` is the place to rebalance the high frames.
+- **Sun azimuth can change per altitude.** `sky.sun_azimuth_deg` is the default; a `sun_positions` entry's `azimuth_deg` can override it. The current config keeps every frame front-lit at azimuth 0; giving high-sun frames a different `azimuth_deg` (for example 180) turns them away from the aureole. The anti-solar sky is darker, so `sun_positions[].exposure_ev` is the place to rebalance those frames.
 - **Sky settings can change per altitude.** A `sun_positions` entry may carry a `sky` object whose keys are shallow-merged over the base `sky` block. This allows, for example, a lower aerosol density on high-sun frames without changing the sunset frames. `sun_azimuth_deg` is base-only; use `azimuth_deg` for per-frame azimuth.
 - **Masters are Linear Rec.709.** Blender ignores per-output linear colors for EXR, so the working space is recorded in the manifest. Float preserves out-of-gamut values as negative components, so nothing is lost by grading later.
 - **Exposure is not baked in.** Per-frame exposure lives in `sun_positions[].exposure_ev` and is applied at grade time. It was tuned by eye: AgX desaturates as exposure rises, so brighter sky means less saturated sky, and brightness was preferred.
 - **Dither happens in display space**, after AgX, because that is where the HEIC quantizes the gradient. It is TPDF and monochrome, so it reads as grain rather than color noise; noise is expensive for the encoder, which is why the dithered wallpaper is ~40 MB versus ~5 MB without.
-- **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade from 0 at −4° to 1 at −18°, matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the per-frame exposure values do not brighten the stars at −24° relative to −18°.
+- **Stars are a post-grade overlay.** `add_stars.py` generates one catalog from `stars.seed` and reuses it at every altitude, so star positions never move. Each star is a single integer pixel; a small Gaussian halo (σ 1.2 px, radius 4 px, peak 25%) supplies the glow. The layer is added in display space and scaled by a smoothstep fade across the configured `stars.fade` range (currently 0° to −20°), matching the reference canvas `lighter` blend and its opacity animation. Because the overlay happens after the grade, the per-frame exposure values do not brighten the stars at −24° relative to −18°.
 - **Star color is computed, not tabulated.** Temperature is sampled from a log-normal (median 6000 K, σ 0.30 in log space, clipped to 2500–20000 K), converted through the Planckian locus to linear Display P3, then encoded with the sRGB transfer function. Brightness follows a power law, so most stars are faint and a few are bright.
 - **The 1 px cores survive the HEIC.** The wallpaper is 10-bit 4:4:4 HEVC; a round trip at quality 70 and 95 preserved the single-pixel cores in testing. The wallpaper still needs to be exact-fit: macOS scaling would blur them.
 - **Solar nodes cover the compass, not just the altitude.** macOS shows the node nearest the real sun's `(altitude, azimuth)`, so a single node per altitude would sit ~200° from the sun for most of the day and the nearest match would collapse onto the brightest frame. Each frame is therefore published at eight compass directions (45° apart). Wallpapper deduplicates repeated file names, so the HEIC still holds one image per altitude and only the metadata grows. The nodes are a deliberate fiction: the metadata claims the sun is wherever the real one is, which is what makes macOS track altitude alone.

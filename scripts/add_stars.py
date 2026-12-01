@@ -20,13 +20,13 @@ import argparse
 import shutil
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 import png_io
 import stars
+from manifests import StarsManifest
 from pipeline import (
     load_json,
     relative_path,
@@ -34,7 +34,7 @@ from pipeline import (
     select_frames,
     write_json_atomic,
 )
-from png_util import png_header
+from png_checks import PNG_BIT_DEPTH, PNG_COLOR_TYPE_RGB, require_png
 
 SCHEMA_VERSION = 1
 
@@ -60,24 +60,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="replace existing PNGs in the output directory",
     )
     return parser.parse_args(argv)
-
-
-def verify_png(path: Path, width: int, height: int) -> dict[str, Any]:
-    """Confirm a frame is the expected 16-bit Display P3 RGB PNG."""
-    header = png_header(path)
-    if header["width"] != width or header["height"] != height:
-        raise RuntimeError(
-            f"{path} is {header['width']}x{header['height']}, expected {width}x{height}"
-        )
-    if header["bit_depth"] != 16:
-        raise RuntimeError(f"{path} stores {header['bit_depth']} bits per sample")
-    if header["color_type"] != 2:
-        raise RuntimeError(
-            f"{path} has PNG colour type {header['color_type']}, expected 2"
-        )
-    if not header["has_iccp"]:
-        raise RuntimeError(f"{path} carries no ICC profile")
-    return header
 
 
 def self_check(settings: dict[str, Any]) -> None:
@@ -147,7 +129,14 @@ def main(argv: Sequence[str]) -> int:
         fade = stars.fade_factor(elevation, settings)
         source = run_dir / frame["file"]
         destination = output_dir / source.name
-        verify_png(source, width, height)
+        require_png(
+            source,
+            width=width,
+            height=height,
+            bit_depth=PNG_BIT_DEPTH,
+            color_type=PNG_COLOR_TYPE_RGB,
+            require_iccp=True,
+        )
 
         if fade <= 0.0:
             shutil.copyfile(source, destination)
@@ -166,7 +155,14 @@ def main(argv: Sequence[str]) -> int:
             png_io.write_rgb16(destination, composite)
             stars_visible = int(catalog.x.size)
 
-        verify_png(destination, width, height)
+        require_png(
+            destination,
+            width=width,
+            height=height,
+            bit_depth=PNG_BIT_DEPTH,
+            color_type=PNG_COLOR_TYPE_RGB,
+            require_iccp=True,
+        )
         size = destination.stat().st_size
         records.append(
             {
@@ -185,7 +181,7 @@ def main(argv: Sequence[str]) -> int:
             f"{clipped:>8d} {size:>10,}"
         )
 
-    payload = {
+    payload: StarsManifest = {
         "schema": SCHEMA_VERSION,
         "run": manifest["run"],
         "settings": settings,

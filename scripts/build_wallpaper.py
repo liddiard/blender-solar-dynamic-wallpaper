@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 import wallpapper
-from pipeline import SCRIPTS_DIR, load_json, repo_path, select_frames
-
-DECODER = SCRIPTS_DIR / "decode_heic_items.swift"
+from heic_items import decode_heic_items, decoder_available
+from manifests import packaging_source_dir
+from pipeline import load_json, repo_path, select_frames
 
 # A lossy 10-bit HEVC round trip should sit far below this; anything higher means
 # a frame is being compared against the wrong item or the grade was lost.
@@ -36,6 +35,17 @@ MAX_ROUNDTRIP_RMSE = 0.02
 # How densely to sample compass directions when publishing the solar nodes.
 # See `solar_azimuths()` for why the nodes are sampled at all.
 SOLAR_AZIMUTH_STEP_DEG = 45
+
+
+def hevc_quality(value: str) -> float:
+    """Parse a wallpapper HEIC quality in (0, 1]."""
+    try:
+        quality = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"invalid quality: {value!r}") from error
+    if not 0 < quality <= 1:
+        raise argparse.ArgumentTypeError("quality must be in (0, 1]")
+    return quality
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -50,6 +60,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         help="comma-separated subset to package, e.g. '+20,0,-18'",
     )
     parser.add_argument("--output", help="output .heic path")
+    parser.add_argument(
+        "--quality",
+        type=hevc_quality,
+        default=1.0,
+        help="wallpapper HEIC quality in (0, 1] (default 1.0; lower values use "
+        "4:2:0 when the 4:4:4 profile is unavailable)",
+    )
     parser.add_argument(
         "--png-dir",
         help="directory of PNGs to package (default: <run>/png-dithered, "
@@ -155,26 +172,6 @@ def heif_summary(path: Path) -> dict[str, Any]:
     return {"items": items, "raw": text.strip()}
 
 
-def decode_items(heic: Path, directory: Path) -> list[Path]:
-    """Decode every image in the HEIC with macOS ImageIO.
-
-    Returns an empty list when Swift is unavailable; the caller then skips the
-    numeric comparison rather than reporting numbers from a decoder that ignores
-    the colour profile.
-    """
-    if not DECODER.exists() or not shutil.which("swift"):
-        return []
-    result = subprocess.run(
-        ["swift", str(DECODER), str(heic), str(directory)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise SystemExit(f"ImageIO decode failed:\n{result.stdout}{result.stderr}")
-    return sorted(directory.glob("item-*.png"))
-
-
 def compare_png(left: Path, right: Path) -> dict[str, float]:
     """Normalised RMSE and peak difference between two PNGs, ignoring profiles."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -213,20 +210,7 @@ def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
     run_dir = repo_path(args.run)
     grade = load_json(run_dir / "grade.json")
-    if args.png_dir:
-        png_dir = repo_path(args.png_dir)
-    else:
-        # Prefer the most processed set that exists: dithered, then starred,
-        # then the raw grade.
-        candidates = (
-            run_dir / "png-dithered",
-            run_dir / "png-stars",
-            run_dir / "png",
-        )
-        png_dir = next(
-            (candidate for candidate in candidates if candidate.is_dir()),
-            run_dir / "png",
-        )
+    png_dir = packaging_source_dir(run_dir, args.png_dir)
     if not png_dir.is_dir():
         raise SystemExit(f"no PNG directory at {png_dir}")
 
@@ -241,7 +225,7 @@ def main(argv: Sequence[str]) -> int:
     output.unlink(missing_ok=True)
 
     print(f"packaging {len(frames)} frames -> {output}")
-    print(wallpapper.encode(manifest, output).strip())
+    print(wallpapper.encode(manifest, output, quality=args.quality).strip())
 
     size_mb = output.stat().st_size / 1e6
     info = sips_info(output)
@@ -308,7 +292,9 @@ def main(argv: Sequence[str]) -> int:
 
     if not args.no_verify:
         with tempfile.TemporaryDirectory() as scratch:
-            decoded = decode_items(output, Path(scratch))
+            decoded = (
+                decode_heic_items(output, Path(scratch)) if decoder_available() else []
+            )
             if not decoded:
                 print("\nround-trip:  skipped (swift/ImageIO unavailable)")
             else:

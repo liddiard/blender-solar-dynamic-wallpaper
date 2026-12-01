@@ -60,9 +60,9 @@ def parse_elevations(text: str) -> list[float]:
     return [float(part) for part in text.split(",") if part.strip()]
 
 
-def select_frames(
-    frames: Sequence[dict[str, Any]], elevations: str | None
-) -> list[dict[str, Any]]:
+def select_frames[FrameT: Mapping[str, Any]](
+    frames: Sequence[FrameT], elevations: str | None
+) -> list[FrameT]:
     """Pick the frames at the requested elevations, sorted by elevation.
 
     `elevations` is the raw CLI value; None or empty selects every frame.

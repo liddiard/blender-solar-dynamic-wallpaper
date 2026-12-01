@@ -1,0 +1,13 @@
+;; Extra Safehouse permissions for HEIC decode.
+;;
+;; imageio/sips and wallpapper hand HEVC work to VideoToolbox XPC services.
+;; Safehouse's default policy allows the GPU (4:2:0 hardware) path but not these
+;; two software services, so HEIC decode returns black frames / sips exits 13.
+;;
+;; Referenced from `.safehouse` in this directory.
+
+(allow mach-lookup
+    (global-name "com.apple.coremedia.videodecoder")
+    (global-name "com.apple.coremedia.videodecoder.zonto")
+)
+

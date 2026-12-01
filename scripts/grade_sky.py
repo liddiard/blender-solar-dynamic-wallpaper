@@ -27,8 +27,8 @@ import numpy as np
 # sibling modules below are not importable until it is.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import sky_scene
 from color import LUMA_WEIGHTS
+from manifests import GradeFrame, GradeManifest
 from pipeline import (
     load_json,
     repo_path,
@@ -36,10 +36,11 @@ from pipeline import (
     select_frames,
     write_json_atomic,
 )
+from png_checks import PNG_BIT_DEPTH, PNG_COLOR_TYPE_RGB, check_png_header
 from png_util import png_header
+from sky_plan import wallpaper_size
 
 SCHEMA_VERSION = 1
-PNG_BIT_DEPTH = 16
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -137,7 +138,7 @@ def main() -> int:
     scene = bpy.context.scene
     configure_output(scene, config)
 
-    graded: list[dict[str, Any]] = []
+    graded: list[GradeFrame] = []
     print(f"grading {len(frames)} frames -> {png_dir}")
     print(f"{'elev':>7} {'ev':>7} {'size':>12} {'mean':>7} {'max':>7} {'clip':>7}")
     for frame in frames:
@@ -169,21 +170,16 @@ def main() -> int:
         )
 
     for entry in graded:
-        if entry["bit_depth"] != PNG_BIT_DEPTH:
-            raise RuntimeError(
-                f"{entry['file']} stores {entry['bit_depth']} bits per sample, "
-                f"expected {PNG_BIT_DEPTH}"
-            )
-        if entry["color_type"] != 2:
-            raise RuntimeError(
-                f"{entry['file']} has PNG colour type {entry['color_type']}, "
-                "expected 2 (truecolour RGB)"
-            )
-        if not entry["has_iccp"]:
-            raise RuntimeError(f"{entry['file']} carries no ICC profile")
+        check_png_header(
+            entry,
+            label=entry["file"],
+            bit_depth=PNG_BIT_DEPTH,
+            color_type=PNG_COLOR_TYPE_RGB,
+            require_iccp=True,
+        )
 
-    width, height = sky_scene.wallpaper_size(config)
-    payload = {
+    width, height = wallpaper_size(config)
+    payload: GradeManifest = {
         "schema": SCHEMA_VERSION,
         "run": manifest["run"],
         "camera": manifest["camera"],

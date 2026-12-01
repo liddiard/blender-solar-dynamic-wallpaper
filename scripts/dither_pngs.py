@@ -30,7 +30,9 @@ from typing import Any
 
 import numpy as np
 
+from manifests import DitherManifest, dither_source_dir
 from pipeline import relative_path, repo_path, write_json_atomic
+from png_checks import PNG_BIT_DEPTH, require_png
 from png_io import (
     CODE_16BIT_MAX,
     CODE_STEP_8BIT,
@@ -122,11 +124,7 @@ def main(argv: Sequence[str]) -> int:
     output_dir = repo_path(args.out_dir) if args.out_dir else run_dir / "png-dithered"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.source_dir:
-        source_dir = repo_path(args.source_dir)
-    else:
-        stars_dir = run_dir / "png-stars"
-        source_dir = stars_dir if stars_dir.is_dir() else run_dir / "png"
+    source_dir = dither_source_dir(run_dir, args.source_dir)
     if not source_dir.is_dir():
         raise SystemExit(f"no PNG directory at {source_dir}")
 
@@ -152,9 +150,11 @@ def main(argv: Sequence[str]) -> int:
         clipped = int(((dithered < 0) | (dithered > CODE_16BIT_MAX)).sum())
         write_rgb16(output_dir / source.name, dithered)
 
-        written = png_header(output_dir / source.name)
-        if written["bit_depth"] != 16 or not written["has_iccp"]:
-            raise RuntimeError(f"{source.name} lost its 16-bit encoding or profile")
+        require_png(
+            output_dir / source.name,
+            bit_depth=PNG_BIT_DEPTH,
+            require_iccp=True,
+        )
 
         # Re-read both to measure exactly what changed.
         after = read_rgb16(output_dir / source.name, width, height)
@@ -175,7 +175,7 @@ def main(argv: Sequence[str]) -> int:
             f"{clipped:>8d} {(output_dir / source.name).stat().st_size:>10,}"
         )
 
-    payload = {
+    payload: DitherManifest = {
         "run": grade["run"],
         "source_dir": relative_path(source_dir, run_dir),
         "output_dir": relative_path(output_dir, run_dir),

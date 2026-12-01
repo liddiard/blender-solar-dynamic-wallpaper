@@ -110,9 +110,9 @@ for the physical descriptions.
 | `sun_disc`        | `false` | Enables the sun disc in the sky texture. It is off for delivery because the wallpaper contains sky only; the disc is also very bright and would clip in the display transform.                                            |
 | `sun_size_deg`    | `0.545` | Angular diameter of the sun disc in degrees, if the disc is enabled. The real sun is about 0.53°.                                                                                                                         |
 | `altitude_m`      | `0.0`   | Observer altitude above sea level in metres. `0` is a beach-level camera; raising it thins the atmosphere above the camera and changes sky brightness and colour.                                                         |
-| `air_density`     | `2.0`   | Density of air molecules relative to Blender's reference. Drives Rayleigh scattering, hence how blue the sky is. `0` is no air.                                                                                           |
+| `air_density`     | `1.8`   | Density of air molecules relative to Blender's reference. Drives Rayleigh scattering, hence how blue the sky is. `0` is no air.                                                                                           |
 | `aerosol_density` | `0.8`   | Density of aerosol particles (water droplets). Controls haze, the warm glow around the sun, and how orange a low sun looks. `0` is no aerosols.                                                                           |
-| `ozone_density`   | `0.2`   | Density of ozone molecules. Ozone absorbs some wavelengths and makes the sky appear bluer; it also shapes twilight colour. `0` is no ozone.                                                                               |
+| `ozone_density`   | `0.7`   | Density of ozone molecules. Ozone absorbs some wavelengths and makes the sky appear bluer; it also shapes twilight colour. `0` is no ozone.                                                                               |
 | `ground_albedo`   | `0.3`   | Fraction of light reflected from the planet surface back into the atmosphere. Even though the ground is below the frame, this still contributes light to the sky.                                                         |
 | `sun_azimuth_deg` | `0.0`   | Default sun azimuth, mapped to Blender's `sun_rotation`. With `camera.heading_deg: 0`, a positive value puts the glow to the right of frame centre. A `sun_positions` entry can override it per frame with `azimuth_deg`. |
 
@@ -127,8 +127,9 @@ Notes:
   sun azimuth by the same amount produces the same image, because the sky model
   is rotationally symmetric about the zenith. This holds per frame.
 - **The sun's azimuth can vary per frame.** `sky.sun_azimuth_deg` is the default;
-  a `sun_positions` entry can override it with `azimuth_deg`. This keeps the
-  warm, front-lit low sun while turning high-sun frames away from the aureole.
+  a `sun_positions` entry can override it with `azimuth_deg`. The current config
+  leaves every frame front-lit at azimuth 0; giving high-sun frames a different
+  azimuth (for example 180) is how you turn them away from the aureole.
 - **Any sky setting can be overridden per frame.** Add a `sky` object to a
   `sun_positions` entry and include only the keys that should differ from the
   base block. The override is shallow-merged over `sky`, so unspecified keys
@@ -229,8 +230,8 @@ frames brightest-first.
 Exposure values are linearly interpolated **in stops** between entries and
 clamped outside the first and last entry. Over the current rendered range the
 curve runs from `+5.2 EV` at −24° (brightening the dark twilight frame) to
-`−5.07 EV` at 60° (pulling the bright daytime sky down), with the crossover
-between −6° and −4°. The old `−90°` and `+90°` clamp anchors are gone; values
+`−3.4 EV` at 60° (pulling the bright daytime sky down), with the crossover
+between −12° and −6°. The old `−90°` and `+90°` clamp anchors are gone; values
 outside the rendered range clamp to the first or last frame's exposure.
 
 The `sky` override is how one frame can differ from the base look without
@@ -249,11 +250,10 @@ frame's mean luminance at 0.18. It is informational only.
 
 Each entry produces one master, one pair of review previews (when previews are
 enabled), and one entry in the run manifest. Frames are named from the elevation
-with an explicit sign, e.g. `sky_e-024.000.exr` and `sky_e+020.000.exr`, so
-lexical order equals numeric order.
+with an explicit sign, e.g. `sky_e-24.000.exr` and `sky_e+20.000.exr`.
 
-If the jump from a front-lit frame to a back-lit one is too abrupt in the
-wallpaper, add an intermediate entry such as
+If the jump between two azimuths is too abrupt in the wallpaper, add an
+intermediate entry such as
 `{"elevation_deg": 7.5, "azimuth_deg": 90, "exposure_ev": -4.5}`. Exposure
 interpolates automatically for ad-hoc elevations, but every configured entry
 must carry its own `exposure_ev`.
@@ -296,15 +296,15 @@ contact sheets.
 | Option    | Current | Meaning                                                          |
 | --------- | ------- | ---------------------------------------------------------------- |
 | `enabled` | `true`  | Whether the star layer is composited.                            |
-| `count`   | `3000`  | Number of stars. Must be at least 1.                             |
-| `seed`    | `1`     | Seed for positions, temperatures and brightnesses. Non-negative. |
+| `count`   | `3200`  | Number of stars. Must be at least 1.                             |
+| `seed`    | `3`     | Seed for positions, temperatures and brightnesses. Non-negative. |
 
 ### `stars.fade`
 
 | Option                | Current | Meaning                                                                                                                                       |
 | --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start_elevation_deg` | `-4.0`  | At or above this solar elevation, stars are invisible (fade factor 0).                                                                        |
-| `full_elevation_deg`  | `-24.0` | At or below this elevation, stars are fully visible (fade factor 1). Must be lower than `start_elevation_deg`; between the two, a smoothstep. |
+| `start_elevation_deg` | `0.0`   | At or above this solar elevation, stars are invisible (fade factor 0).                                                                        |
+| `full_elevation_deg`  | `-20.0` | At or below this elevation, stars are fully visible (fade factor 1). Must be lower than `start_elevation_deg`; between the two, a smoothstep. |
 
 The same stars dim together; the fade does not reveal a subset. With the current
 values, stars begin to appear just after sunset and reach full strength several
@@ -387,7 +387,7 @@ Every other change needs a config edit and a new run tag. Sweeps render previews
 only; they never write masters.
 
 Sweeps use the azimuth scheduled for `--sweep-elevation`, so a sweep at 20° sees
-the same anti-solar light as the delivered frame. If the sweep axis is
+the same sun direction as the delivered frame. If the sweep axis is
 `sky.sun_azimuth_deg`, the swept value overrides the schedule so azimuth can
 still be explored directly. Swept `sky.*` values also take precedence over that
 frame's per-frame overrides for the swept key, so a sweep remains useful on a
