@@ -2,7 +2,7 @@
 
 Generate a sky gradient solar wallpaper for macOS: a desktop background that changes based on the sun position your location. It aims to be somewhat photorealistic and more artistically pleasing than macOS's [built-in "Solar Gradients" wallpaper](https://24hourwallpaper.com/24hourios/?w=gradient) which features a starless night sky, somewhat boring sunrises/sunsets, and an overly saturated daytime blue. The wallpaper is rendered using [Blender's Multiple Scattering sky model](https://docs.blender.org/manual/en/5.0/render/shader_nodes/textures/sky.html) rather than hand-chosen gradients (as in an earlier version I made, [liddiard/solar-dynamic-wallpaper](https://github.com/liddiard/solar-dynamic-wallpaper/)).
 
-The images are sun azimuth-agnostic and only differ by altitude, so morning and evening share the same sequence. They intentionally exclude a ground or sun disc and feature a warm-color horizon that changes color as the sun rises/sets. A star field fades in as the sky darkens after sunset.
+The images are sun azimuth-agnostic and only differ by altitude, meaning morning and evening share the same sequence. They intentionally exclude ground and sun disc, and feature a warm horizon that changes color as the sun rises/sets. A star field becomes visible as the sky darkens after sunset.
 
 Sky color at various sun altitudes:
 ![Grid of sky gradients, showing nighttime through sunset/sunrise, to midday.](images/contact-sheet-anchors.avif)
