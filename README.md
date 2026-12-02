@@ -25,14 +25,15 @@ Each stage is runnable on its own.
 ## Requirements
 
 - macOS (tested on Golden Gate)
+- Swift toolchain for ImageIO-based HEIC verification
 - [Blender](https://www.blender.org/download/) 5.3+
 - [Homebrew](https://brew.sh/)
-- Dependencies installed: `brew install uv wallpapper libheif imagemagick`
-- Swift toolchain for the ImageIO-based HEIC verification
-
-Python dependencies are managed with `uv`, declared in `pyproject.toml`. Blender scripts (`render_sky.py`, `grade_sky.py`) use Blender's bundled Python and numpy instead, so they are run through `blender` rather than `uv`.
+- CLI dependencies installed: `brew install uv wallpapper libheif imagemagick`
+- `uv sync` run to install required Python packages
 
 ## Usage
+
+Note: Blender scripts (`render_sky.py`, `grade_sky.py`) use Blender's bundled Python and numpy instead, so they are run through `blender` rather than `uv`.
 
 I'd recommend replacing `run-01` with a more descriptive name throughout:
 
