@@ -67,7 +67,7 @@ Useful flags:
 
 ## Configuration
 
-`config/sky.json` is the single source of truth that each script reads from. To experiment with different parameters, I recommend creating a copy config file, or you can tune them in place with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json`.
+`config/sky.json` is the single source of truth that each script reads from. To experiment with different parameters, you can create a copy config file, or just adjust them in `sky.json` with a new `--tag` value, since each run records the exact config it was rendered with in its `manifest.json`.
 
 | key                      | meaning                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------ |
@@ -78,7 +78,7 @@ Useful flags:
 | `stars.*`                | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`        | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
-Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5°: the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
+Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5° because the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
 
 ## Review loop
 
