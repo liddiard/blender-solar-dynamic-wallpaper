@@ -20,7 +20,7 @@ Nighttime sky detail showing stars (not visible in grid above):
 | 4. dither  | numpy                           | dithered PNGs (display space)              |
 | 5. package | `wallpapper`                    | `.heic` with solar metadata                |
 
-Note that each stage is runnable on its own.
+Each stage is runnable on its own.
 
 ## Requirements
 
@@ -78,7 +78,7 @@ Useful flags:
 | `stars.*`                | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`        | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
-Note: `camera.frame_bottom_elevation_deg` must stay at or above 0.5° because the sky texture paints a ground hemisphere below the horizon and there is no masking layer.
+For detaileds on all config parameters, see the [config readme](config/README.md).
 
 ## Review loop
 
