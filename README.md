@@ -79,7 +79,7 @@ Useful flags:
 | `stars.*`                | night star count/seed, fade elevations, temperature/brightness model, halo           |
 | `delivery.dither`        | dither amplitude (in 8-bit code steps), grain size, seed                             |
 
-For detaileds on all config parameters, see the [config readme](config/README.md).
+For details on all settings, see the [config readme](config/README.md).
 
 ## Review loop
 
