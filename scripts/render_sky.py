@@ -700,7 +700,7 @@ def run_batch(
                     (
                         f"{elevation:+.1f} deg  "
                         f"az {frame_plan.sun_azimuth_deg:.0f}  "
-                        f"EV {exposure_ev:+.2f}"
+                        f"EV {exposure_ev:+.1f}"
                     ),
                     anchor_preview,
                 )
@@ -710,7 +710,7 @@ def run_batch(
                     (
                         f"{elevation:+.1f} deg  "
                         f"az {frame_plan.sun_azimuth_deg:.0f}  "
-                        f"EV {fixed_ev:+.2f}"
+                        f"EV {fixed_ev:+.1f}"
                     ),
                     fixed_preview,
                 )
@@ -759,7 +759,7 @@ def run_batch(
             build_sheet(
                 run_dir / "contact-sheet-fixed.png",
                 fixed_entries,
-                describe_look(config, camera_plan, plans, f"fixed {fixed_ev:+.2f} EV"),
+                describe_look(config, camera_plan, plans, f"fixed {fixed_ev:+.1f} EV"),
                 columns=4,
             ).relative_to(run_dir)
         )
