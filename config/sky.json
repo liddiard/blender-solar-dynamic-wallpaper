@@ -26,8 +26,8 @@
     "count": 3200,
     "seed": 3,
     "fade": {
-      "start_elevation_deg": 0,
-      "full_elevation_deg": -20
+      "start_elevation_deg": -2,
+      "full_elevation_deg": -18
     },
     "temperature": {
       "median_k": 6000,
@@ -80,32 +80,32 @@
     },
     {
       "elevation_deg": -4,
-      "exposure_ev": -1.5
+      "exposure_ev": -1.4
     },
     {
       "elevation_deg": -2,
-      "exposure_ev": -2.4,
+      "exposure_ev": -2.2,
       "sky": {
         "ozone_density": 1.0
       }
     },
     {
       "elevation_deg": 0,
-      "exposure_ev": -3.3,
+      "exposure_ev": -3.0,
       "sky": {
         "ozone_density": 1.0
       }
     },
     {
       "elevation_deg": 2,
-      "exposure_ev": -4.0,
+      "exposure_ev": -3.6,
       "sky": {
         "ozone_density": 1.5
       }
     },
     {
       "elevation_deg": 4,
-      "exposure_ev": -4.3,
+      "exposure_ev": -3.9,
       "sky": {
         "air_density": 1.5,
         "ozone_density": 2.0,
@@ -159,7 +159,6 @@
     },
     {
       "elevation_deg": 60,
-      "azimuth_deg": 0,
       "exposure_ev": -3.2,
       "sky": {
         "air_density": 0.8,
