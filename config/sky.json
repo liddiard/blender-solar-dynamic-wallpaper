@@ -86,21 +86,21 @@
       "elevation_deg": -2,
       "exposure_ev": -2.0,
       "sky": {
-        "ozone_density": 1.2
+        "ozone_density": 1.5
       }
     },
     {
       "elevation_deg": 0,
       "exposure_ev": -2.8,
       "sky": {
-        "ozone_density": 1.3
+        "ozone_density": 1.5
       }
     },
     {
       "elevation_deg": 2,
       "exposure_ev": -3.4,
       "sky": {
-        "ozone_density": 1.5
+        "ozone_density": 2.0
       }
     },
     {
@@ -108,7 +108,7 @@
       "exposure_ev": -3.7,
       "sky": {
         "air_density": 1.5,
-        "ozone_density": 2.0,
+        "ozone_density": 2.5,
         "aerosol_density": 0.6
       }
     },
